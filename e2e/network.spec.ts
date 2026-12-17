@@ -7,14 +7,22 @@ import type { Page } from '@playwright/test';
 import { headersFor, parseHeaders } from '../scripts/headers.ts';
 import { builtPaths, DIST, evidence, expect, openInstalled, settled, test } from './site.ts';
 
-/** Collects every Content-Security-Policy violation the page reports: each is an attempt the policy stopped. */
+/**
+ * Collects the Content-Security-Policy violations the open page reports: each
+ * is an attempt the policy stopped before it left. A page's list starts empty
+ * at each load, so read it before a reload. The browser reports a violation
+ * in a task after the attempt, so the read waits for two frames first.
+ */
 async function recordViolations(page: Page): Promise<() => Promise<string[]>> {
   await page.addInitScript(() => {
     const seen: string[] = [];
     Object.assign(window, { __violations: seen });
     document.addEventListener('securitypolicyviolation', (e) => seen.push(`${e.effectiveDirective} ${e.blockedURI}`));
   });
-  return () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
+  return async () => {
+    await settled(page);
+    return page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
+  };
 }
 
 test('the app loads only its own files and sends nothing while it is used', async ({ page, context, site }) => {
@@ -35,6 +43,7 @@ test('the app loads only its own files and sends nothing while it is used', asyn
   await settled(page);
   await evidence(page, 'demo-clients');
   expect(site.seen.slice(loaded), 'nothing is asked for while the app is used').toEqual([]);
+  expect(await violations(), 'nothing tried to break the policy while the app was used').toEqual([]);
 
   // Opening it again runs from the stored copy; the browser may only recheck
   // the service worker for a newer version.
@@ -44,7 +53,7 @@ test('the app loads only its own files and sends nothing while it is used', asyn
   expect(site.seen.slice(loaded).filter((p) => p !== '/sw.js'), 'a reopened app runs from its stored copy').toEqual([]);
 
   expect(elsewhere, 'no request goes to another address').toEqual([]);
-  expect(await violations(), 'nothing tried to break the policy').toEqual([]);
+  expect(await violations(), 'nothing tried to break the policy after reopening').toEqual([]);
 });
 
 test('the host sends the network lock, the page repeats it, and the browser refuses a connection', async ({ page, site }) => {
