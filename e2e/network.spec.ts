@@ -41,9 +41,9 @@ test('the app loads only its own files and sends nothing while it is used', asyn
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Make a made-up client' }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
   await settled(page);
-  await evidence(page, 'demo-clients');
   expect(site.seen.slice(loaded), 'nothing is asked for while the app is used').toEqual([]);
   expect(await violations(), 'nothing tried to break the policy while the app was used').toEqual([]);
+  await evidence(page, 'demo-clients');
 
   // Opening it again runs from the stored copy; the browser may only recheck
   // the service worker for a newer version.

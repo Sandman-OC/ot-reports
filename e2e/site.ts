@@ -63,5 +63,7 @@ export async function evidence(page: Page, name: string): Promise<void> {
   const dir = process.env.E2E_EVIDENCE_DIR;
   if (!dir) return;
   await settled(page);
+  // In WebKit, Playwright's screenshot adds an inline style to the page, which
+  // the network lock's style-src refuses: read policy violations before this.
   await page.screenshot({ path: join(dir, `${test.info().project.name}-${name}.png`), fullPage: true });
 }
