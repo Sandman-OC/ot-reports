@@ -10,26 +10,35 @@ const publicDir = join(import.meta.dirname, 'public');
 /**
  * Writes sw.js into the build: a service worker that stores every file of
  * this build on install and answers from that store, so the app opens with
- * no network. Its cache name is a hash of the file list and contents, so a
- * new build is a new worker, which waits until the OT presses Update.
+ * no network. Its cache name is a hash of every built file and of the host's
+ * headers, so any change to the build is a new worker, which waits until the
+ * OT presses Update.
  */
 function offlineServiceWorker(): Plugin {
   return {
     name: 'offline-service-worker',
     apply: 'build',
+    // Vite writes index.html in its own generateBundle, which runs before a
+    // normal plugin's; 'post' runs this after it, so the page is hashed too.
+    enforce: 'post',
     generateBundle(_options, bundle) {
       const files = new Map<string, string | Uint8Array>();
+      const hashOnly = new Map<string, string | Uint8Array>();
       // The host never serves files named with a leading underscore
-      // (_headers), so storing them would fail the whole install.
+      // (_headers), so storing them would fail the whole install; they are
+      // hashed, since the stored page answers with the headers it was stored with.
       for (const name of readdirSync(publicDir)) {
-        if (!name.startsWith('_')) files.set(name, readFileSync(join(publicDir, name)));
+        (name.startsWith('_') ? hashOnly : files).set(name, readFileSync(join(publicDir, name)));
       }
       for (const [name, item] of Object.entries(bundle)) {
-        files.set(name, item.type === 'chunk' ? item.code : item.source);
+        // The page is stored once, as '/': the host redirects /index.html to /.
+        (name === 'index.html' ? hashOnly : files).set(name, item.type === 'chunk' ? item.code : item.source);
       }
+      if (!hashOnly.has('index.html')) throw new Error('index.html is not in the bundle yet; the worker would miss page changes');
       const urls = ['/', ...[...files.keys()].sort().map((f) => `/${f}`)];
+      const all = new Map([...files, ...hashOnly]);
       const hash = createHash('sha256');
-      for (const name of [...files.keys()].sort()) hash.update(name).update(files.get(name)!);
+      for (const name of [...all.keys()].sort()) hash.update(name).update(all.get(name)!);
       const version = hash.digest('hex').slice(0, 12);
       const source = readFileSync(join(import.meta.dirname, 'src', 'sw-template.js'), 'utf8')
         .replace('__VERSION__', version)

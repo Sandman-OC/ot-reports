@@ -23,9 +23,12 @@ test("a client's age agrees with their date of birth on the reference date", () 
   for (let seed = 1; seed <= 200; seed++) {
     const c = makeDemoClient(seed, TODAY);
     const [by, bm, bd] = c.dateOfBirth.split('-').map(Number) as [number, number, number];
-    // Birthday not yet reached this month means one month fewer.
-    const months = (2026 - by) * 12 + (12 - bm) - (18 < bd ? 1 : 0);
-    assert.deepEqual([c.ageYears, c.ageMonths], [Math.floor(months / 12), months % 12], `${seed}: born ${c.dateOfBirth}`);
+    // The stated age is right when the birth date moved on by that many years
+    // and months has come by the reference date, and one month more has not.
+    const after = (months: number): [number, number, number] => [by + Math.floor((bm - 1 + months) / 12), ((bm - 1 + months) % 12) + 1, bd];
+    const reached = ([y, m, d]: [number, number, number]) => y * 10_000 + m * 100 + d <= 2026_12_18;
+    const months = c.ageYears * 12 + c.ageMonths;
+    assert.ok(reached(after(months)) && !reached(after(months + 1)), `${seed}: born ${c.dateOfBirth}, said to be ${c.ageYears}y ${c.ageMonths}m`);
     assert.ok(c.ageYears >= 5 && c.ageYears <= 12, `${seed}: school age, not ${c.ageYears}`);
   }
 });
