@@ -283,7 +283,7 @@ function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients:
       saveFile(`ot-reports-${clientId ? 'client-' : ''}backup-${localDate()}.otbackup`, text);
       setPassphrase('');
       setConfirm('');
-      setSaved(`Saved a backup of ${clientId ? 'one client' : 'everything'}. It opens with the backup passphrase you chose or with your printed recovery key: keep both somewhere apart from the file.`);
+      setSaved(`Saved a backup of ${clientId ? 'one client' : 'everything'}. It opens with the backup passphrase you chose or with this store's printed recovery key: keep both somewhere apart from the file.`);
       await reload();
     } catch (err) {
       setSaveError(message(err));
@@ -314,7 +314,7 @@ function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients:
     <section className="panel" aria-labelledby="backup-heading">
       <h2 id="backup-heading">Backup</h2>
       <p className="muted">
-        A backup is one encrypted file. Save it only to storage your practice approves. It opens with the backup passphrase you choose here, or with your printed recovery key if that passphrase is lost.
+        A backup is one encrypted file. Save it only to storage your practice approves. It opens with the backup passphrase you choose here, or, if that passphrase is lost, with the recovery key printed for the store that saved it.
       </p>
       <form onSubmit={save} aria-label="Save a backup">
         <div className="fields">
@@ -517,8 +517,8 @@ function DeleteEverything({ vault, onDeleted }: { vault: Vault; onDeleted: () =>
       ) : (
         <div className="confirm" role="group" aria-label="Confirm deleting everything">
           <p>
-            This deletes every client, your settings, your logo and the keys from this computer. It cannot be undone, and your recovery key will open nothing here. Backup files are
-            not changed.
+            This deletes every client, your settings, your logo and the keys from this computer. It cannot be undone, and your recovery key will no longer open anything here. Backup files are
+            not changed: they still open with their backup passphrase or with this store's printed recovery key, so keep that printout.
           </p>
           <label htmlFor="delete-confirm">Type delete to confirm</label>
           <input id="delete-confirm" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />

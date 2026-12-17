@@ -65,7 +65,7 @@ export function RecoveryKeyScreen({ recoveryKey, reissued, onDone }: { recoveryK
           longer opens your records.
         </p>
       )}
-      <p>If you forget your passphrase, this key is the only other way to open your records. The app shows it only now and does not keep it.</p>
+      <p>If you forget your passphrase, this key is the only other way to open your records. It also opens every backup file saved from this store, even after the store is deleted, so keep this printout as long as you keep those backups. The app shows it only now and does not keep it.</p>
       <p className="recovery-key" data-testid="recovery-key">
         {recoveryKey}
       </p>
