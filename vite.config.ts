@@ -18,7 +18,7 @@ function offlineServiceWorker(): Plugin {
   return {
     name: 'offline-service-worker',
     apply: 'build',
-    // Vite writes index.html in its own generateBundle, which runs before a
+    // Vite writes index.html in its own generateBundle, which runs after a
     // normal plugin's; 'post' runs this after it, so the page is hashed too.
     enforce: 'post',
     generateBundle(_options, bundle) {
