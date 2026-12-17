@@ -1,10 +1,11 @@
-import { useState, useSyncExternalStore } from 'react';
-import { makeDemoClient, type DemoClient } from './demo/demoClient.ts';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { offline } from './offline.ts';
-
-function localDate(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+import type { Backend } from './vault/backend.ts';
+import { IdbBackend } from './vault/idb.ts';
+import { vaultState, type Unlocked, type Vault } from './vault/vault.ts';
+import { RecoveryKeyScreen, Recover, Setup, Unlock } from './ui/Entry.tsx';
+import { Workspace } from './ui/Workspace.tsx';
+import { DEFAULT_IDLE_MINUTES } from './ui/records.ts';
 
 function OfflineStatus() {
   const s = useSyncExternalStore(offline.subscribe, offline.get);
@@ -20,7 +21,7 @@ function OfflineStatus() {
           <strong>Offline:</strong> {text}
         </li>
         <li>
-          <strong>Client records:</strong> none are saved yet. The encrypted store comes in the next piece.
+          <strong>Records:</strong> kept only on this computer, encrypted. Locking clears them from the screen.
         </li>
         {s.version && (
           <li data-testid="version">
@@ -40,78 +41,94 @@ function OfflineStatus() {
   );
 }
 
-function ClientCard({ client }: { client: DemoClient }) {
-  return (
-    <article className="client" aria-label={`${client.givenName} ${client.familyName}`}>
-      <header>
-        <h3>
-          {client.givenName} {client.familyName}
-        </h3>
-        <span className="tag">Made-up client</span>
-      </header>
-      <dl>
-        <dt>Born</dt>
-        <dd>
-          {client.dateOfBirth} (age {client.ageYears} years {client.ageMonths} months)
-        </dd>
-        <dt>Pronouns</dt>
-        <dd>{client.pronouns}</dd>
-        <dt>School</dt>
-        <dd>
-          {client.school}, {client.schoolYear}
-        </dd>
-        <dt>Funding</dt>
-        <dd>{client.funding}</dd>
-        <dt>Diagnoses as reported</dt>
-        <dd>{client.diagnosesAsReported.length ? client.diagnosesAsReported.join(', ') : 'None reported'}</dd>
-        <dt>Referral</dt>
-        <dd>
-          {client.referral.from}: {client.referral.reason}
-        </dd>
-      </dl>
-      <h4>Facts</h4>
-      <ul>
-        {client.facts.map((f) => (
-          <li key={f.text}>
-            <span className="source">{f.source}</span> {f.text}
-          </li>
-        ))}
-      </ul>
-      <h4>Goals (COPM performance / satisfaction)</h4>
-      <ul>
-        {client.goals.map((g) => (
-          <li key={g.text}>
-            {g.text} ({g.performance} / {g.satisfaction})
-          </li>
-        ))}
-      </ul>
-      <p className="seed">Seed {client.seed}</p>
-    </article>
-  );
+type Screen =
+  | { name: 'loading' }
+  | { name: 'setup' }
+  | { name: 'recovery-key'; vault: Vault; recoveryKey: string }
+  | { name: 'locked'; notice: string }
+  | { name: 'recover' }
+  | { name: 'open'; vault: Vault };
+
+// What counts as using the app, for the idle lock.
+const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
+// How often the idle lock looks at the clock. Timers in a hidden tab can run
+// late, so it compares times rather than trusting one long timer, and looks
+// again whenever the tab is shown.
+const IDLE_CHECK_MS = 5_000;
+
+/** Locks the open store after `minutes` without use. */
+function useIdleLock(active: boolean, minutes: number, lock: (notice: string) => void) {
+  const last = useRef(Date.now());
+  useEffect(() => {
+    if (!active) return;
+    last.current = Date.now();
+    const touch = () => void (last.current = Date.now());
+    const check = () => {
+      if (Date.now() - last.current >= minutes * 60_000) lock(`Locked after ${minutes} minutes without use.`);
+    };
+    for (const e of ACTIVITY) window.addEventListener(e, touch, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', check);
+    const timer = setInterval(check, IDLE_CHECK_MS);
+    return () => {
+      for (const e of ACTIVITY) window.removeEventListener(e, touch, { capture: true });
+      document.removeEventListener('visibilitychange', check);
+      clearInterval(timer);
+    };
+  }, [active, minutes, lock]);
 }
 
-export function App() {
-  const [clients, setClients] = useState<DemoClient[]>([]);
-  const addDemo = () => setClients((c) => [makeDemoClient(c.length + 1, localDate()), ...c]);
+const defaultBackend: Backend = new IdbBackend();
+
+export function App({ backend = defaultBackend }: { backend?: Backend }) {
+  const [screen, setScreen] = useState<Screen>({ name: 'loading' });
+  const [idleMinutes, setIdleMinutes] = useState(DEFAULT_IDLE_MINUTES);
+
+  useEffect(() => {
+    void vaultState(backend).then((s) => setScreen(s === 'new' ? { name: 'setup' } : { name: 'locked', notice: '' }));
+  }, [backend]);
+
+  const vault = screen.name === 'open' || screen.name === 'recovery-key' ? screen.vault : null;
+  const lock = useCallback(
+    (notice: string) => {
+      // Dropping the key and the open screen together: the Workspace that held
+      // decrypted records unmounts, so none of them stays in the page.
+      vault?.lock();
+      setScreen({ name: 'locked', notice });
+    },
+    [vault],
+  );
+  useIdleLock(screen.name === 'open', idleMinutes, lock);
+
+  const unlocked = ({ vault, newRecoveryKey }: Unlocked) =>
+    setScreen(newRecoveryKey ? { name: 'recovery-key', vault, recoveryKey: newRecoveryKey } : { name: 'open', vault });
+
   return (
     <main>
       <header className="app-header">
-        <h1>OT reports</h1>
-        <p className="muted">Working name. Report writing for occupational therapists.</p>
-      </header>
-      <OfflineStatus />
-      <section className="panel" aria-labelledby="demo-heading">
-        <h2 id="demo-heading">Made-up clients</h2>
-        <p className="muted">For trying the app. Every detail is invented, and nothing is saved: they are gone when the app closes.</p>
-        <button type="button" onClick={addDemo}>
-          Make a made-up client
-        </button>
-        <div className="clients">
-          {clients.map((c) => (
-            <ClientCard key={c.seed} client={c} />
-          ))}
+        <div>
+          <h1>OT reports</h1>
+          <p className="muted">Working name. Report writing for occupational therapists.</p>
         </div>
-      </section>
+        {screen.name === 'open' && (
+          <button type="button" className="secondary" onClick={() => lock('Locked.')}>
+            Lock now
+          </button>
+        )}
+      </header>
+      {screen.name === 'setup' && <Setup backend={backend} onCreated={(vault, recoveryKey) => setScreen({ name: 'recovery-key', vault, recoveryKey })} />}
+      {screen.name === 'recovery-key' && (
+        <RecoveryKeyScreen
+          recoveryKey={screen.recoveryKey}
+          onDone={async () => {
+            await screen.vault.confirmRecoveryKey();
+            setScreen({ name: 'open', vault: screen.vault });
+          }}
+        />
+      )}
+      {screen.name === 'locked' && <Unlock backend={backend} notice={screen.notice} onUnlocked={unlocked} onRecover={() => setScreen({ name: 'recover' })} />}
+      {screen.name === 'recover' && <Recover backend={backend} onUnlocked={unlocked} onCancel={() => setScreen({ name: 'locked', notice: '' })} />}
+      {screen.name === 'open' && <Workspace vault={screen.vault} onIdleMinutes={setIdleMinutes} onDeletedEverything={() => setScreen({ name: 'setup' })} />}
+      <OfflineStatus />
     </main>
   );
 }

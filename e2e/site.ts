@@ -67,3 +67,32 @@ export async function evidence(page: Page, name: string): Promise<void> {
   // the network lock's style-src refuses: read policy violations before this.
   await page.screenshot({ path: join(dir, `${test.info().project.name}-${name}.png`), fullPage: true });
 }
+
+/** The passphrase the journeys set up the store with. */
+export const PASSPHRASE = 'kettle orchard violin seventeen';
+
+/** Sets up the store on the first-run screen and continues past the recovery key; returns the recovery key shown. */
+export async function setUpStore(page: Page, passphrase = PASSPHRASE): Promise<string> {
+  await page.getByLabel('Passphrase', { exact: true }).fill(passphrase);
+  await page.getByLabel('Type it again').fill(passphrase);
+  await page.getByRole('button', { name: 'Create the encrypted store' }).click();
+  const recoveryKey = (await page.getByTestId('recovery-key').textContent())!.trim();
+  await page.getByLabel('I have printed or written down the recovery key').check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('button', { name: 'Lock now' })).toBeVisible();
+  await opened(page);
+  return recoveryKey;
+}
+
+/** Unlocks the locked store with a passphrase and waits for the open store. */
+export async function unlock(page: Page, passphrase = PASSPHRASE): Promise<void> {
+  await page.getByLabel('Passphrase', { exact: true }).fill(passphrase);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('button', { name: 'Lock now' })).toBeVisible();
+  await opened(page);
+}
+
+/** Waits until the open store has read its records: the store's sections show once they are loaded. */
+export async function opened(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Made-up clients' })).toBeVisible();
+}

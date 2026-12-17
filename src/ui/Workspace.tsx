@@ -1,0 +1,509 @@
+// The open store: made-up clients, backup and restore, and settings. All of
+// it is state of this component, so locking (which unmounts it) leaves no
+// decrypted content in the page.
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { makeDemoClient } from '../demo/demoClient.ts';
+import { fromBase64, toBase64 } from '../vault/crypto.ts';
+import type { KeyMeta } from '../vault/backend.ts';
+import { BackupError, TamperedRecordError, WrongPassphraseError, type PlainRecord, type RestoreSummary, type Vault } from '../vault/vault.ts';
+import { NewPassphrase, newPassphraseValid } from './Passphrase.tsx';
+import {
+  backupReminder,
+  clampIdleMinutes,
+  EMPTY_SETTINGS,
+  LOGO_ID,
+  LOGO_TYPES,
+  MAX_IDLE_MINUTES,
+  MAX_LOGO_BYTES,
+  MIN_IDLE_MINUTES,
+  SETTINGS_ID,
+  type Client,
+  type Logo,
+  type Settings,
+} from './records.ts';
+
+function message(e: unknown): string {
+  if (e instanceof WrongPassphraseError || e instanceof BackupError || e instanceof TamperedRecordError) return e.message;
+  return e instanceof Error ? e.message : String(e);
+}
+
+function localDate(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const fullName = (c: Client) => `${c.givenName} ${c.familyName}`;
+
+/** Hands the OT a file to save. Backups go to storage the practice approves; the app cannot see where. */
+function saveFile(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  // Some browsers start the download after the click returns; revoking at once can cancel it.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+interface Loaded {
+  clients: PlainRecord<Client>[];
+  settings: Settings;
+  logo: Logo | null;
+  tampered: TamperedRecordError[];
+  meta: KeyMeta;
+}
+
+async function load(vault: Vault): Promise<Loaded> {
+  const { records, tampered } = await vault.openAll();
+  const settings = records.find((r) => r.id === SETTINGS_ID)?.value as Settings | undefined;
+  return {
+    clients: records.filter((r) => r.kind === 'client').sort((a, b) => b.createdAt - a.createdAt) as PlainRecord<Client>[],
+    settings: { ...EMPTY_SETTINGS, ...settings },
+    logo: (records.find((r) => r.id === LOGO_ID)?.value as Logo | undefined) ?? null,
+    tampered,
+    meta: await vault.meta(),
+  };
+}
+
+export function Workspace({ vault, onIdleMinutes, onDeletedEverything }: { vault: Vault; onIdleMinutes: (n: number) => void; onDeletedEverything: () => void }) {
+  const [data, setData] = useState<Loaded | null>(null);
+  const [error, setError] = useState('');
+  // Counts restores: the settings form starts again from the stored settings after one, as a restore may replace them.
+  const [restores, setRestores] = useState(0);
+  const reload = useCallback(async () => {
+    try {
+      const loaded = await load(vault);
+      setData(loaded);
+      onIdleMinutes(loaded.settings.idleMinutes);
+    } catch (e) {
+      setError(message(e));
+    }
+  }, [vault, onIdleMinutes]);
+  useEffect(() => void reload(), [reload]);
+
+  if (error) return <p className="error panel">{error}</p>;
+  if (!data) return <p className="panel">Opening…</p>;
+  const reminder = backupReminder(data.meta.lastFullBackupAt, data.clients.length > 0, Date.now());
+  return (
+    <>
+      {data.tampered.length > 0 && (
+        <section className="panel problem" role="alert" aria-labelledby="tamper-heading">
+          <h2 id="tamper-heading">Some records could not be opened</h2>
+          <p>These records failed their integrity check: they were changed outside the app, or the disk damaged them. The app has not shown or used them. Restore them from a backup.</p>
+          <ul>
+            {data.tampered.map((t) => (
+              <li key={t.id}>{t.message}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {reminder && (
+        <p className="reminder" role="status" data-testid="backup-reminder">
+          {reminder} <a href="#backup-heading">Back up now</a>
+        </p>
+      )}
+      <Clients vault={vault} clients={data.clients} reload={reload} />
+      <Backup vault={vault} clients={data.clients} reload={reload} onRestored={() => setRestores((n) => n + 1)} />
+      <SettingsPanel key={restores} vault={vault} data={data} reload={reload} onDeletedEverything={onDeletedEverything} />
+    </>
+  );
+}
+
+function Clients({ vault, clients, reload }: { vault: Vault; clients: PlainRecord<Client>[]; reload: () => Promise<void> }) {
+  const add = async () => {
+    // A random seed, not the next number: a second press can come before the
+    // list reloads, and would make the same client again.
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000;
+    await vault.put(`c_${crypto.randomUUID()}`, 'client', makeDemoClient(seed, localDate()));
+    await reload();
+  };
+  return (
+    <section className="panel" aria-labelledby="clients-heading">
+      <h2 id="clients-heading">Made-up clients</h2>
+      <p className="muted">For trying the app until the client file arrives. Every detail is invented. They are saved encrypted on this computer.</p>
+      <button type="button" onClick={add}>
+        Make a made-up client
+      </button>
+      <div className="clients">
+        {clients.map((c) => (
+          <ClientCard key={c.id} record={c} vault={vault} reload={reload} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ClientCard({ record, vault, reload }: { record: PlainRecord<Client>; vault: Vault; reload: () => Promise<void> }) {
+  const client = record.value;
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <article className="client" aria-label={fullName(client)}>
+      <header>
+        <h3>{fullName(client)}</h3>
+        <span className="tag">Made-up client</span>
+      </header>
+      <dl>
+        <dt>Born</dt>
+        <dd>
+          {client.dateOfBirth} (age {client.ageYears} years {client.ageMonths} months)
+        </dd>
+        <dt>Pronouns</dt>
+        <dd>{client.pronouns}</dd>
+        <dt>School</dt>
+        <dd>
+          {client.school}, {client.schoolYear}
+        </dd>
+        <dt>Funding</dt>
+        <dd>{client.funding}</dd>
+        <dt>Diagnoses as reported</dt>
+        <dd>{client.diagnosesAsReported.length ? client.diagnosesAsReported.join(', ') : 'None reported'}</dd>
+        <dt>Referral</dt>
+        <dd>
+          {client.referral.from}: {client.referral.reason}
+        </dd>
+      </dl>
+      <h4>Facts</h4>
+      <ul>
+        {client.facts.map((f) => (
+          <li key={f.text}>
+            <span className="source">{f.source}</span> {f.text}
+          </li>
+        ))}
+      </ul>
+      <h4>Goals (COPM performance / satisfaction)</h4>
+      <ul>
+        {client.goals.map((g) => (
+          <li key={g.text}>
+            {g.text} ({g.performance} / {g.satisfaction})
+          </li>
+        ))}
+      </ul>
+      <p className="seed">Seed {client.seed}</p>
+      {confirming ? (
+        <div className="confirm" role="group" aria-label="Confirm deleting this client">
+          <p>Delete {fullName(client)} and all their records from this computer? This cannot be undone. Backup files are not changed.</p>
+          <div className="row">
+            <button
+              type="button"
+              className="danger"
+              onClick={async () => {
+                await vault.deleteClient(record.id);
+                await reload();
+              }}
+            >
+              Delete {fullName(client)}
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <button type="button" className="secondary" onClick={() => setConfirming(true)}>
+            Delete…
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function describeRestore(s: RestoreSummary): string {
+  const added = s.added.filter((r) => r.kind === 'client').map((r) => fullName(r.value as Client));
+  const otherAdded = s.added.length - added.length;
+  const parts = [added.length ? `Added ${added.length} client${added.length === 1 ? '' : 's'}: ${added.join(', ')}.` : 'Added no clients.'];
+  if (otherAdded) parts.push(`Added ${otherAdded} other record${otherAdded === 1 ? '' : 's'} (settings or a client's details).`);
+  if (s.updated.length) parts.push(`Replaced ${s.updated.length} record${s.updated.length === 1 ? '' : 's'} with the backup's newer copy.`);
+  if (s.unchanged) parts.push(`${s.unchanged} record${s.unchanged === 1 ? ' was' : 's were'} already here and kept as they are.`);
+  return parts.join(' ');
+}
+
+function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients: PlainRecord<Client>[]; reload: () => Promise<void>; onRestored: () => void }) {
+  const [scope, setScope] = useState('everything');
+  const [passphrase, setPassphrase] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [restorePassphrase, setRestorePassphrase] = useState('');
+  const [restored, setRestored] = useState('');
+  const [restoreError, setRestoreError] = useState('');
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setSaved('');
+    setSaveError('');
+    try {
+      const clientId = scope === 'everything' ? null : scope;
+      const text = await vault.exportBackup(passphrase, clientId);
+      // The file name carries no client name: it may sit in a downloads folder or a synced drive.
+      saveFile(`ot-reports-${clientId ? 'client-' : ''}backup-${localDate()}.otbackup`, text);
+      setPassphrase('');
+      setConfirm('');
+      setSaved(clientId ? "Saved a backup of one client. Keep it with the passphrase you chose." : 'Saved a backup of everything. Keep it with the passphrase you chose.');
+      await reload();
+    } catch (err) {
+      setSaveError(message(err));
+    }
+    setBusy(false);
+  };
+
+  const restore = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!file) return;
+    setBusy(true);
+    setRestored('');
+    setRestoreError('');
+    try {
+      const summary = await vault.restoreBackup(await file.text(), restorePassphrase);
+      setRestorePassphrase('');
+      // The list reloads before the summary shows, so what it names is on screen.
+      await reload();
+      onRestored();
+      setRestored(describeRestore(summary));
+    } catch (err) {
+      setRestoreError(message(err));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section className="panel" aria-labelledby="backup-heading">
+      <h2 id="backup-heading">Backup</h2>
+      <p className="muted">
+        A backup is one encrypted file. Save it only to storage your practice approves. It opens with the backup passphrase you choose here, which can be your app passphrase.
+      </p>
+      <form onSubmit={save} aria-label="Save a backup">
+        <div className="fields">
+          <label htmlFor="backup-scope">What to back up</label>
+          <select id="backup-scope" value={scope} onChange={(e) => setScope(e.target.value)}>
+            <option value="everything">Everything: all clients and settings</option>
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                One client: {fullName(c.value)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <NewPassphrase value={passphrase} confirm={confirm} onChange={setPassphrase} onConfirmChange={setConfirm} label="Backup passphrase" />
+        {saveError && (
+          <p className="error" role="alert">
+            {saveError}
+          </p>
+        )}
+        {saved && <p role="status">{saved}</p>}
+        <button type="submit" disabled={busy || !newPassphraseValid(passphrase, confirm)}>
+          Save backup file
+        </button>
+      </form>
+      <h3>Restore</h3>
+      <p className="muted">Restoring adds what is missing here and replaces only records the backup holds a newer copy of. Nothing here is deleted.</p>
+      <form onSubmit={restore} aria-label="Restore a backup">
+        <div className="fields">
+          <label htmlFor="restore-file">Backup file</label>
+          <input id="restore-file" type="file" accept=".otbackup,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <label htmlFor="restore-passphrase">Backup passphrase</label>
+          <input id="restore-passphrase" type="password" autoComplete="off" spellCheck={false} value={restorePassphrase} onChange={(e) => setRestorePassphrase(e.target.value)} />
+        </div>
+        {restoreError && (
+          <p className="error" role="alert">
+            {restoreError}
+          </p>
+        )}
+        {restored && (
+          <p role="status" data-testid="restore-result">
+            {restored}
+          </p>
+        )}
+        <button type="submit" disabled={busy || !file || !restorePassphrase}>
+          Restore
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function SettingsPanel({ vault, data, reload, onDeletedEverything }: { vault: Vault; data: Loaded; reload: () => Promise<void>; onDeletedEverything: () => void }) {
+  const [form, setForm] = useState<Settings>(data.settings);
+  const [note, setNote] = useState('');
+  const [logoError, setLogoError] = useState('');
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  useEffect(() => {
+    void navigator.storage?.persisted?.().then(setPersisted);
+  }, []);
+  const logoUrl = useMemo(() => (data.logo ? URL.createObjectURL(new Blob([fromBase64(data.logo.data) as BlobPart], { type: data.logo.type })) : null), [data.logo]);
+  useEffect(() => () => void (logoUrl && URL.revokeObjectURL(logoUrl)), [logoUrl]);
+
+  const field = (key: Exclude<keyof Settings, 'idleMinutes'>, label: string) => (
+    <>
+      <label htmlFor={`settings-${key}`}>{label}</label>
+      <input id={`settings-${key}`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+    </>
+  );
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const next = { ...form, idleMinutes: clampIdleMinutes(form.idleMinutes) };
+    await vault.put(SETTINGS_ID, 'settings', next);
+    setForm(next);
+    setNote('Settings saved.');
+    await reload();
+  };
+
+  const chooseLogo = async (fileList: FileList | null) => {
+    setLogoError('');
+    const file = fileList?.[0];
+    if (!file) return;
+    if (!LOGO_TYPES.includes(file.type)) return setLogoError('Choose a PNG or JPEG image.');
+    if (file.size > MAX_LOGO_BYTES) return setLogoError('Choose an image under 1 MB.');
+    await vault.put(LOGO_ID, 'logo', { type: file.type, data: toBase64(new Uint8Array(await file.arrayBuffer())) } satisfies Logo);
+    await reload();
+  };
+
+  return (
+    <section className="panel" aria-labelledby="settings-heading">
+      <h2 id="settings-heading">Settings</h2>
+      <p className="muted">Your details go on report sign-offs. They are encrypted like everything else.</p>
+      <form onSubmit={save} aria-label="Your details">
+        <div className="fields">
+          {field('name', 'Your name')}
+          {field('qualification', 'Qualification')}
+          {field('registration', 'Registration number')}
+          {field('practice', 'Practice name')}
+          <label htmlFor="settings-idle">Lock after this many minutes without use ({MIN_IDLE_MINUTES} to {MAX_IDLE_MINUTES})</label>
+          <input
+            id="settings-idle"
+            type="number"
+            min={MIN_IDLE_MINUTES}
+            max={MAX_IDLE_MINUTES}
+            value={form.idleMinutes}
+            onChange={(e) => setForm({ ...form, idleMinutes: Number(e.target.value) })}
+          />
+        </div>
+        {note && <p role="status">{note}</p>}
+        <button type="submit">Save settings</button>
+      </form>
+
+      <h3>Letterhead logo</h3>
+      {logoUrl ? <img className="logo" src={logoUrl} alt="Your letterhead logo" /> : <p className="muted">No logo yet.</p>}
+      <div className="fields">
+        <label htmlFor="logo-file">Choose a logo (PNG or JPEG, under 1 MB)</label>
+        <input id="logo-file" type="file" accept={LOGO_TYPES.join(',')} onChange={(e) => void chooseLogo(e.target.files)} />
+      </div>
+      {logoError && <p className="error">{logoError}</p>}
+      {data.logo && (
+        <button
+          type="button"
+          className="secondary"
+          onClick={async () => {
+            await vault.deleteRecord(LOGO_ID);
+            await reload();
+          }}
+        >
+          Remove logo
+        </button>
+      )}
+
+      <h3>Storage</h3>
+      <p data-testid="persisted">
+        {persisted === null
+          ? 'This browser cannot say whether it keeps the store.'
+          : persisted
+            ? 'The browser keeps the store when the disk runs low.'
+            : 'The browser may clear the store if the disk runs low. Keep backups up to date.'}
+      </p>
+
+      <ChangePassphrase vault={vault} />
+      <DeleteEverything vault={vault} onDeleted={onDeletedEverything} />
+    </section>
+  );
+}
+
+function ChangePassphrase({ vault }: { vault: Vault }) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      await vault.changePassphrase(current, next);
+      setResult({ ok: true, text: 'Passphrase changed. Use the new one from now on; your recovery key still works.' });
+      setNext('');
+      setConfirm('');
+    } catch (err) {
+      setResult({ ok: false, text: message(err) });
+    }
+    setCurrent('');
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={submit} aria-label="Change passphrase">
+      <h3>Change passphrase</h3>
+      <div className="fields">
+        <label htmlFor="current-passphrase">Current passphrase</label>
+        <input id="current-passphrase" type="password" autoComplete="current-password" spellCheck={false} value={current} onChange={(e) => setCurrent(e.target.value)} />
+      </div>
+      <NewPassphrase value={next} confirm={confirm} onChange={setNext} onConfirmChange={setConfirm} label="New passphrase" />
+      {result && (
+        <p className={result.ok ? '' : 'error'} role={result.ok ? 'status' : 'alert'}>
+          {result.text}
+        </p>
+      )}
+      <button type="submit" disabled={busy || !current || !newPassphraseValid(next, confirm)}>
+        {busy ? 'Changing…' : 'Change passphrase'}
+      </button>
+    </form>
+  );
+}
+
+function DeleteEverything({ vault, onDeleted }: { vault: Vault; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <div className="danger-zone">
+      <h3>Delete everything</h3>
+      {!open ? (
+        <button type="button" className="secondary" onClick={() => setOpen(true)}>
+          Delete everything…
+        </button>
+      ) : (
+        <div className="confirm" role="group" aria-label="Confirm deleting everything">
+          <p>
+            This deletes every client, your settings, your logo and the keys from this computer. It cannot be undone, and your recovery key will open nothing here. Backup files are
+            not changed.
+          </p>
+          <label htmlFor="delete-confirm">Type delete to confirm</label>
+          <input id="delete-confirm" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          {error && <p className="error">{error}</p>}
+          <div className="row">
+            <button
+              type="button"
+              className="danger"
+              disabled={typed.trim().toLowerCase() !== 'delete'}
+              onClick={async () => {
+                try {
+                  await vault.deleteEverything();
+                  onDeleted();
+                } catch (err) {
+                  setError(message(err));
+                }
+              }}
+            >
+              Delete everything
+            </button>
+            <button type="button" className="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,400 @@
+// The encrypted store in the browser (docs/PLAN.md, "Encryption", piece 2):
+// OTs cannot let client or practice information leave their control, so on
+// disk it is ciphertext only, the screen is cleared when the app locks, and a
+// changed record is reported rather than used.
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { SURNAMES } from '../src/demo/demoClient.ts';
+import { evidence, expect, opened, openInstalled, PASSPHRASE, setUpStore, test, unlock } from './site.ts';
+
+/** Made-up practice details, saved in Settings. */
+const OT = { name: 'Pat Example', qualification: 'BOccThy (made up)', registration: 'OCC0000000001', practice: 'Wattle Example Therapy' };
+
+/** The names of the made-up clients on screen, as their cards are labelled. */
+async function clientNames(page: Page): Promise<string[]> {
+  return page.getByRole('article').evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label')!));
+}
+
+async function makeClients(page: Page, count: number): Promise<string[]> {
+  for (let i = 0; i < count; i++) await page.getByRole('button', { name: 'Make a made-up client' }).click();
+  await expect(page.getByRole('article')).toHaveCount(count);
+  return clientNames(page);
+}
+
+async function saveSettings(page: Page) {
+  await page.getByLabel('Your name').fill(OT.name);
+  await page.getByLabel('Qualification').fill(OT.qualification);
+  await page.getByLabel('Registration number').fill(OT.registration);
+  await page.getByLabel('Practice name').fill(OT.practice);
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible();
+}
+
+/**
+ * Every byte IndexedDB holds for the app, as text: strings as they are and
+ * byte arrays read both as UTF-8 and one character per byte, so readable
+ * text in any field shows up.
+ */
+async function rawStore(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('ot-reports');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const out: string[] = [];
+    const walk = (v: unknown): void => {
+      if (v instanceof Uint8Array || v instanceof ArrayBuffer) {
+        const bytes = v instanceof ArrayBuffer ? new Uint8Array(v) : v;
+        out.push(new TextDecoder().decode(bytes), String.fromCharCode(...bytes));
+      } else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) (out.push(k), walk(x));
+      else out.push(String(v));
+    };
+    for (const name of Array.from(db.objectStoreNames)) {
+      const tx = db.transaction(name);
+      const store = tx.objectStore(name);
+      const [keys, values] = await Promise.all(
+        [store.getAllKeys(), store.getAll()].map((r) => new Promise<unknown[]>((resolve) => (r.onsuccess = () => resolve(r.result as unknown[])))),
+      );
+      out.push(name);
+      walk(keys);
+      walk(values);
+    }
+    db.close();
+    return out.join('\n');
+  });
+}
+
+async function storedRecords(page: Page): Promise<{ id: string; kind: string }[]> {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const req = indexedDB.open('ot-reports');
+        req.onsuccess = () => {
+          const get = req.result.transaction('records').objectStore('records').getAll();
+          get.onsuccess = () => {
+            resolve(get.result.map((r: { id: string; kind: string }) => ({ id: r.id, kind: r.kind })));
+            req.result.close();
+          };
+        };
+        req.onerror = () => reject(req.error);
+      }),
+  );
+}
+
+/** Everything the page shows or holds in its fields, for checking nothing decrypted is left. */
+async function pageText(page: Page): Promise<string> {
+  return page.evaluate(() => [document.documentElement.outerHTML, document.body.innerText, ...Array.from(document.querySelectorAll('input'), (i) => i.value)].join('\n'));
+}
+
+function expectNoneOf(text: string, secrets: string[], where: string) {
+  for (const s of secrets) expect(text.includes(s), `${where} holds "${s}"`).toBe(false);
+}
+
+test('first run: a short passphrase is refused, the meter rates it, and the recovery key is shown once', async ({ page }) => {
+  await openInstalled(page);
+  await expect(page.getByRole('heading', { name: 'Set up the encrypted store' })).toBeVisible();
+  const create = page.getByRole('button', { name: 'Create the encrypted store' });
+
+  await page.getByLabel('Passphrase', { exact: true }).fill('short pass');
+  await page.getByLabel('Type it again').fill('short pass');
+  await expect(page.getByTestId('strength')).toHaveAttribute('data-level', 'too-short');
+  await expect(page.getByTestId('strength')).toContainText('Use at least 12 characters (10 so far).');
+  await expect(create).toBeDisabled();
+
+  await page.getByLabel('Passphrase', { exact: true }).fill('password1234');
+  await page.getByLabel('Type it again').fill('password1234');
+  await expect(page.getByTestId('strength')).toHaveAttribute('data-level', 'weak');
+
+  await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
+  await expect(page.getByText('The two passphrases are not the same.')).toBeVisible();
+  await expect(create).toBeDisabled();
+  await page.getByLabel('Type it again').fill(PASSPHRASE);
+  await expect(page.getByTestId('strength')).toHaveAttribute('data-level', 'strong');
+  await evidence(page, 'setup');
+  await create.click();
+
+  const key = page.getByTestId('recovery-key');
+  await expect(key).toHaveText(/^([0-9A-Z]{4}-){12}[0-9A-Z]{4}$/);
+  await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await evidence(page, 'recovery-key');
+  const shown = (await key.textContent())!;
+  await page.getByLabel('I have printed or written down the recovery key').check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('button', { name: 'Lock now' })).toBeVisible();
+  expectNoneOf(await rawStore(page), [shown, shown.replaceAll('-', '')], 'the raw store');
+
+  // The browser was asked to keep the store; the answer is shown.
+  await expect(page.getByTestId('persisted')).toContainText(/keeps the store|may clear the store/);
+
+  // Once confirmed, the recovery key is not shown again.
+  await page.getByRole('button', { name: 'Lock now' }).click();
+  await unlock(page);
+  await expect(page.getByTestId('recovery-key')).toHaveCount(0);
+});
+
+test('a wrong passphrase opens nothing; the right one opens the saved clients', async ({ page }) => {
+  await openInstalled(page);
+  await setUpStore(page);
+  const names = await makeClients(page, 2);
+  await page.reload();
+  await page.getByLabel('Passphrase', { exact: true }).fill('kettle orchard violin seventeeN');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('alert')).toHaveText('That passphrase does not open this store.');
+  await expect(page.getByLabel('Passphrase', { exact: true }), 'the wrong passphrase is cleared').toHaveValue('');
+  expectNoneOf(await pageText(page), names, 'the page after a wrong passphrase');
+  await evidence(page, 'wrong-passphrase');
+  await unlock(page);
+  expect((await clientNames(page)).sort()).toEqual([...names].sort());
+});
+
+test('the recovery key opens the store and sets a new passphrase, and the old one stops working', async ({ page }) => {
+  await openInstalled(page);
+  const recoveryKey = await setUpStore(page);
+  const names = await makeClients(page, 1);
+  await page.getByRole('button', { name: 'Lock now' }).click();
+  await page.getByRole('button', { name: 'Forgotten your passphrase? Use the recovery key' }).click();
+
+  const newPassphrase = 'lantern copper meadow ninety';
+  await page.getByLabel('New passphrase', { exact: true }).fill(newPassphrase);
+  await page.getByLabel('Type it again').fill(newPassphrase);
+  // A well-formed key that is not this store's.
+  const wrong = (recoveryKey[0] === 'A' ? 'B' : 'A') + recoveryKey.slice(1);
+  await page.getByRole('textbox', { name: 'Recovery key' }).fill(wrong);
+  await page.getByRole('button', { name: 'Open and set the new passphrase' }).click();
+  await expect(page.getByRole('alert')).toHaveText('That recovery key does not open this store.');
+
+  // Typed from paper: lower case, spaces for dashes.
+  await page.getByRole('textbox', { name: 'Recovery key' }).fill(recoveryKey.toLowerCase().replaceAll('-', ' '));
+  await page.getByRole('button', { name: 'Open and set the new passphrase' }).click();
+  await opened(page);
+  expect(await clientNames(page)).toEqual(names);
+
+  await page.getByRole('button', { name: 'Lock now' }).click();
+  await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('alert')).toHaveText('That passphrase does not open this store.');
+  await unlock(page, newPassphrase);
+  expect(await clientNames(page)).toEqual(names);
+});
+
+test('changing the passphrase in Settings: the new one opens the store and the old one does not', async ({ page }) => {
+  await openInstalled(page);
+  await setUpStore(page);
+  const form = page.getByRole('form', { name: 'Change passphrase' });
+  await form.getByLabel('Current passphrase').fill('not my passphrase at all');
+  await form.getByLabel('New passphrase', { exact: true }).fill('lantern copper meadow ninety');
+  await form.getByLabel('Type it again').fill('lantern copper meadow ninety');
+  await form.getByRole('button', { name: 'Change passphrase' }).click();
+  await expect(form.getByRole('alert')).toHaveText('Your current passphrase is not right.');
+  await form.getByLabel('Current passphrase').fill(PASSPHRASE);
+  await form.getByRole('button', { name: 'Change passphrase' }).click();
+  await expect(form.getByRole('status')).toContainText('Passphrase changed.');
+  await page.getByRole('button', { name: 'Lock now' }).click();
+  await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('alert')).toHaveText('That passphrase does not open this store.');
+  await unlock(page, 'lantern copper meadow ninety');
+});
+
+test('the raw IndexedDB store holds no readable client name or settings value', async ({ page }) => {
+  await openInstalled(page);
+  await setUpStore(page);
+  const names = await makeClients(page, 3);
+  await saveSettings(page);
+  await page.getByLabel(/Choose a logo/).setInputFiles('public/icon-192.png');
+  await expect(page.getByRole('img', { name: 'Your letterhead logo' })).toBeVisible();
+
+  const raw = await rawStore(page);
+  const testInfo = test.info();
+  await testInfo.attach('raw-store.txt', { body: raw, contentType: 'text/plain' });
+  // The ids, kinds and timestamps are in the clear, as the plan allows.
+  expect((await storedRecords(page)).map((r) => r.kind).sort()).toEqual(['client', 'client', 'client', 'logo', 'settings']);
+  const givenAndFamily = names.flatMap((n) => n.split(' '));
+  expectNoneOf(raw, [...names, ...givenAndFamily, ...SURNAMES, ...Object.values(OT), PASSPHRASE, 'Made-up', 'made up', 'PNG'], 'the raw store');
+});
+
+test('Lock now clears every decrypted detail from the page', async ({ page }) => {
+  await openInstalled(page);
+  await setUpStore(page);
+  const names = await makeClients(page, 2);
+  await saveSettings(page);
+  await page.getByLabel(/Choose a logo/).setInputFiles('public/icon-192.png');
+  await expect(page.getByRole('img', { name: 'Your letterhead logo' })).toBeVisible();
+  const before = await pageText(page);
+  for (const s of [...names, OT.name, OT.practice]) expect(before).toContain(s);
+
+  await page.getByRole('button', { name: 'Lock now' }).click();
+  await expect(page.getByRole('heading', { name: 'Locked' })).toBeVisible();
+  await expect(page.getByTestId('lock-notice')).toHaveText('Locked.');
+  expectNoneOf(await pageText(page), [...names, ...Object.values(OT)], 'the locked page');
+  await expect(page.locator('img'), 'the logo is gone').toHaveCount(0);
+  await evidence(page, 'locked');
+});
+
+test('the app locks itself after the chosen idle time and clears the page', async ({ page }) => {
+  await page.clock.install();
+  await openInstalled(page);
+  await setUpStore(page);
+  const names = await makeClients(page, 1);
+  await page.getByLabel(/Lock after this many minutes/).fill('2');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible();
+
+  // Just under two minutes without use: still open.
+  await page.clock.runFor(110_000);
+  await expect(page.getByRole('article')).toHaveCount(1);
+  // Using the app restarts the count.
+  await page.mouse.move(10, 10);
+  await page.mouse.move(20, 20);
+  await page.clock.runFor(110_000);
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await page.clock.runFor(15_000);
+  await expect(page.getByTestId('lock-notice')).toHaveText('Locked after 2 minutes without use.');
+  expectNoneOf(await pageText(page), names, 'the page locked when idle');
+
+  // The setting is kept, and the browser refuses a value outside 2 to 60.
+  await unlock(page);
+  const idle = page.getByLabel(/Lock after this many minutes/);
+  await expect(idle).toHaveValue('2');
+  for (const [value, valid] of [['61', false], ['1', false], ['60', true]] as const) {
+    await idle.fill(value);
+    expect(await idle.evaluate((i: HTMLInputElement) => i.checkValidity()), value).toBe(valid);
+  }
+});
+
+test('a record changed on disk is reported by the app and not shown; the others still open', async ({ page }) => {
+  await openInstalled(page);
+  await setUpStore(page);
+  const names = await makeClients(page, 2);
+  const target = (await storedRecords(page)).find((r) => r.kind === 'client')!;
+  await page.reload();
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ot-reports');
+        req.onsuccess = () => {
+          const store = req.result.transaction('records', 'readwrite').objectStore('records');
+          const get = store.get(id);
+          get.onsuccess = () => {
+            const record = get.result;
+            record.ct[3] ^= 0x01;
+            store.put(record).onsuccess = () => {
+              req.result.close();
+              resolve();
+            };
+          };
+        };
+        req.onerror = () => reject(req.error);
+      }),
+    target.id,
+  );
+  await unlock(page);
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Some records could not be opened');
+  await expect(alert).toContainText(`Record ${target.id} (client) failed its integrity check.`);
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await evidence(page, 'tampered');
+  // A backup will not silently leave the damaged record out.
+  await page.getByRole('form', { name: 'Save a backup' }).getByLabel('Backup passphrase', { exact: true }).fill('backup passphrase 2026');
+  await page.getByRole('form', { name: 'Save a backup' }).getByLabel('Type it again').fill('backup passphrase 2026');
+  await page.getByRole('button', { name: 'Save backup file' }).click();
+  await expect(page.getByRole('form', { name: 'Save a backup' }).getByRole('alert')).toContainText('failed its integrity check');
+  expect(names).toHaveLength(2);
+});
+
+async function saveBackup(page: Page, scope: string, passphrase: string): Promise<string> {
+  const form = page.getByRole('form', { name: 'Save a backup' });
+  await form.getByLabel('What to back up').selectOption({ label: scope });
+  await form.getByLabel('Backup passphrase', { exact: true }).fill(passphrase);
+  await form.getByLabel('Type it again').fill(passphrase);
+  const download = page.waitForEvent('download');
+  await form.getByRole('button', { name: 'Save backup file' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^ot-reports-(client-)?backup-\d{4}-\d{2}-\d{2}\.otbackup$/);
+  const path = test.info().outputPath(`${Date.now()}-${file.suggestedFilename()}`);
+  await file.saveAs(path);
+  return path;
+}
+
+async function restore(page: Page, path: string, passphrase: string) {
+  const form = page.getByRole('form', { name: 'Restore a backup' });
+  await form.getByLabel('Backup file').setInputFiles(path);
+  await form.getByLabel('Backup passphrase').fill(passphrase);
+  await form.getByRole('button', { name: 'Restore' }).click();
+}
+
+test('backup round trip: everything and one client, restored with what was added named', async ({ page }) => {
+  await openInstalled(page);
+  await setUpStore(page);
+  const names = await makeClients(page, 3);
+  await saveSettings(page);
+
+  const everything = await saveBackup(page, 'Everything: all clients and settings', 'backup passphrase 2026');
+  const one = await saveBackup(page, `One client: ${names[0]}`, 'one client backup phrase');
+  expectNoneOf(readFileSync(everything, 'utf8') + readFileSync(one, 'utf8'), [...names, ...SURNAMES, ...Object.values(OT)], 'a backup file');
+
+  // Delete the first client with its confirmation, restore its own backup.
+  // Made-up names can repeat, so the card is picked by place, not by name.
+  const card = page.getByRole('article').first();
+  expect(await card.getAttribute('aria-label')).toBe(names[0]);
+  await card.getByRole('button', { name: 'Delete…' }).click();
+  await card.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('article')).toHaveCount(3);
+  await card.getByRole('button', { name: 'Delete…' }).click();
+  await card.getByRole('button', { name: `Delete ${names[0]}` }).click();
+  await expect(page.getByRole('article')).toHaveCount(2);
+  expect((await storedRecords(page)).filter((r) => r.kind === 'client')).toHaveLength(2);
+
+  await restore(page, one, 'not the backup passphrase');
+  await expect(page.getByRole('form', { name: 'Restore a backup' }).getByRole('alert')).toHaveText('That passphrase does not open this backup.');
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await restore(page, one, 'one client backup phrase');
+  await expect(page.getByTestId('restore-result')).toHaveText(`Added 1 client: ${names[0]}.`);
+  await expect(page.getByRole('article')).toHaveCount(3);
+
+  // Delete everything, set up again, and restore the whole backup.
+  await page.getByRole('button', { name: 'Delete everything…' }).click();
+  const confirmAll = page.getByRole('button', { name: 'Delete everything', exact: true });
+  await expect(confirmAll).toBeDisabled();
+  await page.getByLabel('Type delete to confirm').fill('delete');
+  await confirmAll.click();
+  await expect(page.getByRole('heading', { name: 'Set up the encrypted store' })).toBeVisible();
+  expectNoneOf(await pageText(page), names, 'the page after deleting everything');
+  await setUpStore(page, 'a brand new store passphrase');
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await restore(page, everything, 'backup passphrase 2026');
+  const result = page.getByTestId('restore-result');
+  await expect(result).toContainText('Added 3 clients:');
+  for (const n of names) await expect(result).toContainText(n);
+  await expect(result).toContainText('Added 1 other record');
+  await evidence(page, 'restored');
+  expect((await clientNames(page)).sort()).toEqual([...names].sort());
+  await expect(page.getByLabel('Your name')).toHaveValue(OT.name);
+
+  // The same file again adds nothing.
+  await restore(page, everything, 'backup passphrase 2026');
+  await expect(result).toHaveText('Added no clients. 4 records were already here and kept as they are.');
+});
+
+test('the backup reminder shows when there is no backup, goes after one, and returns after 7 days', async ({ page }) => {
+  await page.clock.install();
+  await openInstalled(page);
+  await setUpStore(page);
+  await expect(page.getByTestId('backup-reminder')).toHaveCount(0);
+  await makeClients(page, 1);
+  await expect(page.getByTestId('backup-reminder')).toHaveText('You have not saved a backup of everything yet. Back up now');
+  await saveBackup(page, 'Everything: all clients and settings', 'backup passphrase 2026');
+  await expect(page.getByTestId('backup-reminder')).toHaveCount(0);
+
+  // Six days on: no reminder yet. The idle lock has locked the app meanwhile.
+  await page.clock.fastForward(6 * 86_400_000);
+  await unlock(page);
+  await expect(page.getByTestId('backup-reminder')).toHaveCount(0);
+  await page.clock.fastForward(2 * 86_400_000);
+  await unlock(page);
+  await expect(page.getByTestId('backup-reminder')).toHaveText('Your last backup of everything was 8 days ago. Back up now');
+  await evidence(page, 'backup-reminder');
+});

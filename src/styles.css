@@ -8,6 +8,7 @@
   --line: #d9ddd8;
   --accent: #1f6f78;
   --tag: #fff2c7;
+  --danger: #b3261e;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.45;
   background: var(--bg);
@@ -23,6 +24,7 @@
     --line: #333d42;
     --accent: #6cc3cc;
     --tag: #4a3f12;
+    --danger: #f2b8b5;
   }
 }
 
@@ -157,4 +159,159 @@ button {
   color: var(--muted);
   font-size: 0.8rem;
   margin: 0.5rem 0 0;
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.panel h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(10rem, max-content) minmax(12rem, 26rem);
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+
+.fields .strength {
+  grid-column: 2;
+}
+
+input,
+select {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  min-width: 0;
+}
+
+input[type='file'] {
+  border: none;
+  padding: 0;
+  background: none;
+}
+
+.strength {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.strength meter {
+  width: 6rem;
+  flex: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.problem {
+  border-color: var(--danger);
+}
+
+.reminder {
+  background: var(--tag);
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.confirm {
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.confirm p {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.confirm input {
+  margin-left: 0.5rem;
+}
+
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+
+.recovery-key,
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+}
+
+.recovery-key {
+  font-size: 1.15rem;
+  letter-spacing: 0.05em;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  word-break: break-all;
+}
+
+.logo {
+  max-width: 16rem;
+  max-height: 6rem;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.danger-zone {
+  margin-top: 1.25rem;
+}
+
+/* Printing the recovery key prints that panel alone. */
+@media print {
+  .no-print,
+  .app-header button,
+  main > section:not(.recovery) {
+    display: none !important;
+  }
 }

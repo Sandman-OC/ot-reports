@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { headersFor, parseHeaders } from '../scripts/headers.ts';
-import { builtPaths, DIST, evidence, expect, openInstalled, settled, test } from './site.ts';
+import { builtPaths, DIST, evidence, expect, openInstalled, settled, setUpStore, test, unlock } from './site.ts';
 
 /**
  * Collects the Content-Security-Policy violations the open page reports: each
@@ -37,8 +37,16 @@ test('the app loads only its own files and sends nothing while it is used', asyn
   expect(site.seen.filter((p) => !allowed.has(p)), 'only built files are asked for').toEqual([]);
   const loaded = site.seen.length;
 
-  // Using the app after it has loaded sends nothing at all.
+  // Using the app after it has loaded sends nothing at all: setting up the
+  // encrypted store, saving clients and settings, locking and unlocking.
+  await setUpStore(page);
+  await page.getByLabel('Your name').fill('Pat Example (made up)');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible();
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Make a made-up client' }).click();
+  await expect(page.getByRole('article')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Lock now' }).click();
+  await unlock(page);
   await expect(page.getByRole('article')).toHaveCount(3);
   await settled(page);
   expect(site.seen.slice(loaded), 'nothing is asked for while the app is used').toEqual([]);
@@ -49,7 +57,8 @@ test('the app loads only its own files and sends nothing while it is used', asyn
   // the service worker for a newer version.
   await page.reload();
   await expect(page.getByTestId('offline-status')).toContainText('Works offline');
-  await expect(page.getByRole('article'), 'made-up clients are not saved').toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Locked' }), 'a reopened app starts locked').toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
   expect(site.seen.slice(loaded).filter((p) => p !== '/sw.js'), 'a reopened app runs from its stored copy').toEqual([]);
 
   expect(elsewhere, 'no request goes to another address').toEqual([]);

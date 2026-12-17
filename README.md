@@ -6,9 +6,10 @@ the OT writes every clinical judgement. Client and practice information stays
 on the OT's computer: the app sends nothing over the internet.
 
 The plan, the decisions made on it and the order of the build are in
-[docs/PLAN.md](docs/PLAN.md). This first piece is the app's shell: the
-project, offline install, the network lock and its tests, and made-up demo
-clients. Nothing is stored yet; the encrypted store is the next piece.
+[docs/PLAN.md](docs/PLAN.md). Built so far: the app's shell (offline install,
+the network lock and its tests, made-up demo clients) and the encrypted
+store with its lock and backups. Until the client file arrives, the only
+clients the app saves are made-up ones.
 
 ## Privacy rules for everyone working on the app
 
@@ -39,6 +40,35 @@ clients. Nothing is stored yet; the encrypted store is the next piece.
 
 The dev server (`npm run dev`) has no policy, since its live reload needs a
 connection and an inline script. Check privacy behaviour on the build.
+
+## The encrypted store
+
+Code in `src/vault/`; the scheme is in docs/PLAN.md under Encryption.
+
+- On first run the OT sets a passphrase of 12 characters or more; a meter
+  rates it on the device. A random 256-bit data key encrypts every record
+  with AES-GCM and a fresh 96-bit IV per write. The data key is stored only
+  wrapped: by a key derived from the passphrase (PBKDF2-SHA-256, 600,000
+  iterations, random salt) and by a recovery key shown once to print.
+- IndexedDB (database `ot-reports`) holds the wrapped keys and, per record,
+  an id, a kind, two timestamps and the ciphertext. The id, kind and
+  timestamps are bound into each record's GCM check, so changing them, or
+  moving a ciphertext to another record, fails the check like changing the
+  ciphertext does. A record that fails its check is listed on screen and not
+  used; a backup refuses to run while one is present.
+- A record belonging to a client has an id that starts with the client's id
+  and a colon, so one client's records are found without a readable link.
+- In memory the data key is a non-extractable CryptoKey. The app locks after
+  10 minutes without use (2 to 60 in Settings) or on Lock now; locking drops
+  the key and unmounts every screen that showed decrypted content.
+- If the page closes before the OT confirms keeping the recovery key, the
+  next unlock makes and shows a new one.
+- A backup file is the records sealed again under a new data key, wrapped by
+  a backup passphrase with its own salt. Restore opens and checks the whole
+  file before writing, then adds missing records and replaces older ones by
+  id, and lists the clients it added.
+- The OT's name, qualification, registration number, practice name, idle
+  time and letterhead logo are records like any other.
 
 ## Updates
 
@@ -74,5 +104,8 @@ of the journeys there.
 | `test/headers.test.ts` | The host's headers: the plan's policy on every page, the service worker's own policy, and how `_headers` rules combine |
 | `test/network-apis.test.ts` | The network code check finds each forbidden interface, allows `fetch` in the service worker only, and passes on the source |
 | `test/demo-client.test.ts` | Demo clients are made-up, repeatable from their seed, and have ages that agree with their birth dates |
+| `test/vault.test.ts` | Wrong passphrase, recovery key, passphrase change, a fresh IV per write, tamper detection, and backup and restore |
+| `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
 | `e2e/update.spec.ts` | The app opens offline, and a new version waits for the Update press |
+| `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report, backup round trip, delete with confirmation, and the backup reminder |

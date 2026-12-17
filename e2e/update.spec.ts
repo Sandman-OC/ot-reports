@@ -3,15 +3,18 @@
 // sees client records never changes under them.
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { builtVersion, evidence, expect, openInstalled, test } from './site.ts';
+import { builtVersion, evidence, expect, openInstalled, setUpStore, test, unlock } from './site.ts';
 
-test('after one visit the app opens with the network off', async ({ page, context }) => {
+test('after one visit the app opens with the network off, with its saved records', async ({ page, context }) => {
   await openInstalled(page);
+  await setUpStore(page);
+  await page.getByRole('button', { name: 'Make a made-up client' }).click();
+  await expect(page.getByRole('article')).toHaveCount(1);
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'OT reports' })).toBeVisible();
   await expect(page.getByTestId('offline-status')).toContainText('Works offline');
-  await page.getByRole('button', { name: 'Make a made-up client' }).click();
+  await unlock(page);
   await expect(page.getByRole('article')).toHaveCount(1);
 });
 
