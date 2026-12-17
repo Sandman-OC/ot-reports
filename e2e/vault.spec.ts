@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { SURNAMES } from '../src/demo/demoClient.ts';
-import { evidence, expect, opened, openInstalled, PASSPHRASE, setUpStore, test, unlock } from './site.ts';
+import { evidence, expect, opened, openInstalled, PASSPHRASE, restore, saveBackup, setUpStore, test, unlock } from './site.ts';
 
 /** Made-up practice details, saved in Settings. */
 const OT = { name: 'Pat Example', qualification: 'BOccThy (made up)', registration: 'OCC0000000001', practice: 'Wattle Example Therapy' };
@@ -265,12 +265,8 @@ test('the app locks itself after the chosen idle time and clears the page', asyn
   }
 });
 
-test('a record changed on disk is reported by the app and not shown; the others still open', async ({ page }) => {
-  await openInstalled(page);
-  await setUpStore(page);
-  const names = await makeClients(page, 2);
-  const target = (await storedRecords(page)).find((r) => r.kind === 'client')!;
-  await page.reload();
+/** Flips one bit of a stored record's ciphertext, as damage or a change outside the app would. */
+async function damage(page: Page, id: string) {
   await page.evaluate(
     (id) =>
       new Promise<void>((resolve, reject) => {
@@ -289,42 +285,92 @@ test('a record changed on disk is reported by the app and not shown; the others 
         };
         req.onerror = () => reject(req.error);
       }),
-    target.id,
+    id,
   );
+}
+
+/** The seed line each client card shows; seeds are random to a million, so they tell made-up clients apart where names may repeat. */
+async function clientSeeds(page: Page): Promise<string[]> {
+  return page.getByRole('article').locator('.seed').allTextContents();
+}
+
+test('a record changed on disk is reported and not shown; restoring a backup repairs it, or the OT deletes it', async ({ page }) => {
+  await openInstalled(page);
+  await setUpStore(page);
+  await makeClients(page, 2);
+  const backup = await saveBackup(page, 'Everything: all clients and settings', 'backup passphrase 2026');
+  const target = (await storedRecords(page)).find((r) => r.kind === 'client')!;
+  const seeds = await clientSeeds(page);
+
+  await page.reload();
+  await damage(page, target.id);
   await unlock(page);
-  const alert = page.getByRole('alert');
-  await expect(alert).toContainText('Some records could not be opened');
-  await expect(alert).toContainText(`Record ${target.id} (client) failed its integrity check.`);
+  const panel = page.getByRole('alert').filter({ hasText: 'Some records could not be opened' });
+  await expect(panel).toContainText(`Record ${target.id} (client) failed its integrity check.`);
   await expect(page.getByRole('article')).toHaveCount(1);
+  const [kept] = await clientSeeds(page);
+  const hidden = seeds.find((s) => s !== kept)!;
+  expect(seeds).toContain(kept);
+  expect(await pageText(page), 'the damaged client is not shown').not.toContain(hidden);
+  expect((await storedRecords(page)).map((r) => r.id), 'the damaged record is not silently dropped').toContain(target.id);
   await evidence(page, 'tampered');
+
   // A backup will not silently leave the damaged record out.
-  await page.getByRole('form', { name: 'Save a backup' }).getByLabel('Backup passphrase', { exact: true }).fill('backup passphrase 2026');
-  await page.getByRole('form', { name: 'Save a backup' }).getByLabel('Type it again').fill('backup passphrase 2026');
-  await page.getByRole('button', { name: 'Save backup file' }).click();
-  await expect(page.getByRole('form', { name: 'Save a backup' }).getByRole('alert')).toContainText('failed its integrity check');
-  expect(names).toHaveLength(2);
+  const form = page.getByRole('form', { name: 'Save a backup' });
+  await form.getByLabel('Backup passphrase', { exact: true }).fill('backup passphrase 2026');
+  await form.getByLabel('Type it again').fill('backup passphrase 2026');
+  await form.getByRole('button', { name: 'Save backup file' }).click();
+  await expect(form.getByRole('alert')).toContainText('failed its integrity check');
+
+  // Restoring the earlier backup replaces the damaged copy.
+  await restore(page, backup, 'backup passphrase 2026');
+  await expect(page.getByTestId('restore-result')).toHaveText("Added no clients. Replaced 1 damaged record with the backup's copy. 1 record was already here and kept as it is.");
+  await expect(panel).toHaveCount(0);
+  expect((await clientSeeds(page)).sort()).toEqual([...seeds].sort());
+
+  // Damaged again, the OT can delete it after confirming.
+  await page.reload();
+  await damage(page, target.id);
+  await unlock(page);
+  await panel.getByRole('button', { name: 'Delete…' }).click();
+  await expect(panel).toContainText('Delete this client and all their records from this computer?');
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  expect((await storedRecords(page)).map((r) => r.id)).toContain(target.id);
+  await panel.getByRole('button', { name: 'Delete…' }).click();
+  await panel.getByRole('button', { name: 'Delete damaged record' }).click();
+  await expect(panel).toHaveCount(0);
+  expect((await storedRecords(page)).map((r) => r.id)).not.toContain(target.id);
+  await expect(page.getByRole('article')).toHaveCount(1);
 });
 
-async function saveBackup(page: Page, scope: string, passphrase: string): Promise<string> {
-  const form = page.getByRole('form', { name: 'Save a backup' });
-  await form.getByLabel('What to back up').selectOption({ label: scope });
-  await form.getByLabel('Backup passphrase', { exact: true }).fill(passphrase);
-  await form.getByLabel('Type it again').fill(passphrase);
-  const download = page.waitForEvent('download');
-  await form.getByRole('button', { name: 'Save backup file' }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^ot-reports-(client-)?backup-\d{4}-\d{2}-\d{2}\.otbackup$/);
-  const path = test.info().outputPath(`${Date.now()}-${file.suggestedFilename()}`);
-  await file.saveAs(path);
-  return path;
-}
+test('a recovery key never confirmed is replaced at the next unlock, and the screen says the old one no longer works', async ({ page }) => {
+  await openInstalled(page);
+  await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
+  await page.getByLabel('Type it again').fill(PASSPHRASE);
+  await page.getByRole('button', { name: 'Create the encrypted store' }).click();
+  const first = (await page.getByTestId('recovery-key').textContent())!;
+  await expect(page.getByTestId('recovery-reissued')).toHaveCount(0);
+  // The page closes before the OT confirms keeping the key.
+  await page.reload();
+  await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('heading', { name: 'Your new recovery key' })).toBeVisible();
+  await expect(page.getByTestId('recovery-reissued')).toContainText('any recovery key you printed before no longer opens your records');
+  await expect(page.getByTestId('recovery-key')).not.toHaveText(first);
+  await evidence(page, 'recovery-key-reissued');
+});
 
-async function restore(page: Page, path: string, passphrase: string) {
-  const form = page.getByRole('form', { name: 'Restore a backup' });
-  await form.getByLabel('Backup file').setInputFiles(path);
-  await form.getByLabel('Backup passphrase').fill(passphrase);
-  await form.getByRole('button', { name: 'Restore' }).click();
-}
+test('when the browser refuses storage, the app says so instead of showing a blank screen', async ({ page }) => {
+  await page.addInitScript(() => {
+    indexedDB.open = () => {
+      throw new DOMException('The user denied permission to access the database.', 'SecurityError');
+    };
+  });
+  await openInstalled(page);
+  await expect(page.getByRole('alert')).toContainText('This browser will not let the app keep records here');
+  await expect(page.getByRole('heading', { name: 'Set up the encrypted store' })).toHaveCount(0);
+  await evidence(page, 'storage-refused');
+});
 
 test('backup round trip: everything and one client, restored with what was added named', async ({ page }) => {
   await openInstalled(page);

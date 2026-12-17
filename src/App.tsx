@@ -43,8 +43,10 @@ function OfflineStatus() {
 
 type Screen =
   | { name: 'loading' }
+  | { name: 'unavailable' }
   | { name: 'setup' }
-  | { name: 'recovery-key'; vault: Vault; recoveryKey: string }
+  /** reissued: the key replaces one shown before that was never confirmed. */
+  | { name: 'recovery-key'; vault: Vault; recoveryKey: string; reissued: boolean }
   | { name: 'locked'; notice: string }
   | { name: 'recover' }
   | { name: 'open'; vault: Vault };
@@ -84,7 +86,10 @@ export function App({ backend = defaultBackend }: { backend?: Backend }) {
   const [idleMinutes, setIdleMinutes] = useState(DEFAULT_IDLE_MINUTES);
 
   useEffect(() => {
-    void vaultState(backend).then((s) => setScreen(s === 'new' ? { name: 'setup' } : { name: 'locked', notice: '' }));
+    vaultState(backend).then(
+      (s) => setScreen(s === 'new' ? { name: 'setup' } : { name: 'locked', notice: '' }),
+      () => setScreen({ name: 'unavailable' }),
+    );
   }, [backend]);
 
   const vault = screen.name === 'open' || screen.name === 'recovery-key' ? screen.vault : null;
@@ -100,7 +105,7 @@ export function App({ backend = defaultBackend }: { backend?: Backend }) {
   useIdleLock(screen.name === 'open', idleMinutes, lock);
 
   const unlocked = ({ vault, newRecoveryKey }: Unlocked) =>
-    setScreen(newRecoveryKey ? { name: 'recovery-key', vault, recoveryKey: newRecoveryKey } : { name: 'open', vault });
+    setScreen(newRecoveryKey ? { name: 'recovery-key', vault, recoveryKey: newRecoveryKey, reissued: true } : { name: 'open', vault });
 
   return (
     <main>
@@ -115,10 +120,20 @@ export function App({ backend = defaultBackend }: { backend?: Backend }) {
           </button>
         )}
       </header>
-      {screen.name === 'setup' && <Setup backend={backend} onCreated={(vault, recoveryKey) => setScreen({ name: 'recovery-key', vault, recoveryKey })} />}
+      {screen.name === 'unavailable' && (
+        <section className="panel problem" role="alert" aria-labelledby="unavailable-heading">
+          <h2 id="unavailable-heading">This browser will not let the app keep records here</h2>
+          <p>
+            The app could not open its store. This happens when the browser blocks site data for this address, in some private windows, or when the disk is full. Allow site
+            data for this app, or use a normal window, then reload the page.
+          </p>
+        </section>
+      )}
+      {screen.name === 'setup' && <Setup backend={backend} onCreated={(vault, recoveryKey) => setScreen({ name: 'recovery-key', vault, recoveryKey, reissued: false })} />}
       {screen.name === 'recovery-key' && (
         <RecoveryKeyScreen
           recoveryKey={screen.recoveryKey}
+          reissued={screen.reissued}
           onDone={async () => {
             await screen.vault.confirmRecoveryKey();
             setScreen({ name: 'open', vault: screen.vault });

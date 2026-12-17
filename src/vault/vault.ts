@@ -77,7 +77,9 @@ export interface OpenResult {
 export interface RestoreSummary {
   added: PlainRecord[];
   updated: PlainRecord[];
-  /** Records already here and as new or newer than the backup's copy. */
+  /** Records here that failed their integrity check, replaced by the backup's copy. */
+  repaired: PlainRecord[];
+  /** Records already here, intact, and as new or newer than the backup's copy. */
   unchanged: number;
 }
 
@@ -233,6 +235,16 @@ export class Vault {
     }
   }
 
+  async #opens(r: StoredRecord): Promise<boolean> {
+    try {
+      await open(this.#dataKey(), r, recordAad(r));
+      return true;
+    } catch (e) {
+      if (e instanceof IntegrityError) return false;
+      throw e;
+    }
+  }
+
   /** Opens every record. A record failing its check is listed in `tampered` and its content is never returned. */
   async openAll(): Promise<OpenResult> {
     const records: PlainRecord[] = [];
@@ -337,7 +349,8 @@ export class Vault {
 
   /**
    * Merges a backup into the store by record id: a record not here is added,
-   * one here but older than the backup's is replaced, and the rest stay. The
+   * one here but older than the backup's, or failing its integrity check, is
+   * replaced, and the rest stay. The
    * whole backup is opened and checked before anything is written, so a
    * wrong passphrase or a changed file writes nothing.
    */
@@ -371,16 +384,19 @@ export class Vault {
     }
 
     const here = new Map((await this.backend.all()).map((r) => [r.id, r]));
-    const summary: RestoreSummary = { added: [], updated: [], unchanged: 0 };
+    const summary: RestoreSummary = { added: [], updated: [], repaired: [], unchanged: 0 };
     const writes: StoredRecord[] = [];
     for (const r of incoming) {
       const existing = here.get(r.id);
-      if (existing && existing.updatedAt >= r.updatedAt) {
+      // A stored copy that fails its check counts as missing, whatever its
+      // clear timestamp says: restoring is how the OT repairs it.
+      const damaged = existing ? !(await this.#opens(existing)) : false;
+      if (existing && !damaged && existing.updatedAt >= r.updatedAt) {
         summary.unchanged++;
         continue;
       }
       writes.push(await this.#seal(r.id, r.kind, r.value, r.createdAt, r.updatedAt));
-      (existing ? summary.updated : summary.added).push(r);
+      (damaged ? summary.repaired : existing ? summary.updated : summary.added).push(r);
     }
     await this.backend.putAll(writes);
     return summary;

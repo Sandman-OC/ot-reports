@@ -88,10 +88,13 @@ export function Workspace({ vault, onIdleMinutes, onDeletedEverything }: { vault
       {data.tampered.length > 0 && (
         <section className="panel problem" role="alert" aria-labelledby="tamper-heading">
           <h2 id="tamper-heading">Some records could not be opened</h2>
-          <p>These records failed their integrity check: they were changed outside the app, or the disk damaged them. The app has not shown or used them. Restore them from a backup.</p>
+          <p>
+            These records failed their integrity check: they were changed outside the app, or the disk damaged them. The app has not shown or used them. Restoring a backup
+            that holds them replaces them; otherwise delete them. A backup of everything cannot be saved until they are restored or deleted.
+          </p>
           <ul>
             {data.tampered.map((t) => (
-              <li key={t.id}>{t.message}</li>
+              <DamagedRecord key={t.id} record={t} vault={vault} reload={reload} />
             ))}
           </ul>
         </section>
@@ -208,13 +211,51 @@ function ClientCard({ record, vault, reload }: { record: PlainRecord<Client>; va
   );
 }
 
+function DamagedRecord({ record, vault, reload }: { record: TamperedRecordError; vault: Vault; reload: () => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  // A damaged client record takes the client's other records with it: without it they belong to no client the app can show.
+  const what = record.kind === 'client' ? 'this client and all their records' : 'this record';
+  return (
+    <li>
+      {record.message}
+      {confirming ? (
+        <div className="confirm" role="group" aria-label="Confirm deleting a damaged record">
+          <p>Delete {what} from this computer? This cannot be undone. Backup files are not changed.</p>
+          <div className="row">
+            <button
+              type="button"
+              className="danger"
+              onClick={async () => {
+                await (record.kind === 'client' ? vault.deleteClient(record.id) : vault.deleteRecord(record.id));
+                await reload();
+              }}
+            >
+              Delete damaged record
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <button type="button" className="secondary" onClick={() => setConfirming(true)}>
+            Delete…
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
 function describeRestore(s: RestoreSummary): string {
   const added = s.added.filter((r) => r.kind === 'client').map((r) => fullName(r.value as Client));
   const otherAdded = s.added.length - added.length;
   const parts = [added.length ? `Added ${added.length} client${added.length === 1 ? '' : 's'}: ${added.join(', ')}.` : 'Added no clients.'];
   if (otherAdded) parts.push(`Added ${otherAdded} other record${otherAdded === 1 ? '' : 's'} (settings or a client's details).`);
+  if (s.repaired.length) parts.push(`Replaced ${s.repaired.length} damaged record${s.repaired.length === 1 ? '' : 's'} with the backup's copy.`);
   if (s.updated.length) parts.push(`Replaced ${s.updated.length} record${s.updated.length === 1 ? '' : 's'} with the backup's newer copy.`);
-  if (s.unchanged) parts.push(`${s.unchanged} record${s.unchanged === 1 ? ' was' : 's were'} already here and kept as they are.`);
+  if (s.unchanged) parts.push(s.unchanged === 1 ? '1 record was already here and kept as it is.' : `${s.unchanged} records were already here and kept as they are.`);
   return parts.join(' ');
 }
 
@@ -242,7 +283,7 @@ function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients:
       saveFile(`ot-reports-${clientId ? 'client-' : ''}backup-${localDate()}.otbackup`, text);
       setPassphrase('');
       setConfirm('');
-      setSaved(clientId ? "Saved a backup of one client. Keep it with the passphrase you chose." : 'Saved a backup of everything. Keep it with the passphrase you chose.');
+      setSaved(`Saved a backup of ${clientId ? 'one client' : 'everything'}. It opens only with the backup passphrase you chose: keep that passphrase somewhere apart from the file.`);
       await reload();
     } catch (err) {
       setSaveError(message(err));

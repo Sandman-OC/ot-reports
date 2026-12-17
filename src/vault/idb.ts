@@ -38,7 +38,11 @@ export class IdbBackend implements Backend {
   #db: Promise<IDBDatabase> | null = null;
 
   #open(): Promise<IDBDatabase> {
-    this.#db ??= openDb();
+    // A failed open is not kept: the next call tries again.
+    this.#db ??= openDb().catch((e: unknown) => {
+      this.#db = null;
+      throw e;
+    });
     return this.#db;
   }
 

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { headersFor, parseHeaders } from '../scripts/headers.ts';
-import { builtPaths, DIST, evidence, expect, openInstalled, settled, setUpStore, test, unlock } from './site.ts';
+import { builtPaths, DIST, evidence, expect, openInstalled, restore, saveBackup, settled, setUpStore, test, unlock } from './site.ts';
 
 /**
  * Collects the Content-Security-Policy violations the open page reports: each
@@ -38,7 +38,8 @@ test('the app loads only its own files and sends nothing while it is used', asyn
   const loaded = site.seen.length;
 
   // Using the app after it has loaded sends nothing at all: setting up the
-  // encrypted store, saving clients and settings, locking and unlocking.
+  // encrypted store, saving clients and settings, saving and restoring a
+  // backup, locking and unlocking.
   await setUpStore(page);
   await page.getByLabel('Your name').fill('Pat Example (made up)');
   await page.getByRole('button', { name: 'Save settings' }).click();

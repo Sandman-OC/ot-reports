@@ -34,3 +34,10 @@ test('a recovery key is 52 characters in groups of four and reads back from lowe
   assert.equal(parseRecoveryKey(printed.slice(0, -1)), null);
   assert.equal(parseRecoveryKey(printed.slice(0, -1) + 'U'), null);
 });
+
+test('several words run together, or a long string of random letters, are not rated weak', () => {
+  // The setup screen advises several words; written without spaces they are still several words.
+  assert.equal(passphraseStrength('correcthorsebatterystaple').level, 'fair');
+  assert.equal(passphraseStrength('MyDogLovesWalkingInTheRain').level, 'fair');
+  assert.equal(passphraseStrength('qhzkvwmtrpxjgnbdlfcs').level, 'fair');
+});

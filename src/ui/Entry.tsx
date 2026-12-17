@@ -53,12 +53,18 @@ export function Setup({ backend, onCreated }: { backend: Backend; onCreated: (va
 }
 
 /** Shows a recovery key once. The OT confirms keeping it before the app opens. */
-export function RecoveryKeyScreen({ recoveryKey, onDone }: { recoveryKey: string; onDone: () => Promise<void> }) {
+export function RecoveryKeyScreen({ recoveryKey, reissued, onDone }: { recoveryKey: string; reissued: boolean; onDone: () => Promise<void> }) {
   const [kept, setKept] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
     <section className="panel recovery" aria-labelledby="recovery-heading">
-      <h2 id="recovery-heading">Your recovery key</h2>
+      <h2 id="recovery-heading">{reissued ? 'Your new recovery key' : 'Your recovery key'}</h2>
+      {reissued && (
+        <p data-testid="recovery-reissued">
+          <strong>This is a new recovery key.</strong> The one shown at setup was never confirmed, so it has been replaced: any recovery key you printed before no
+          longer opens your records.
+        </p>
+      )}
       <p>If you forget your passphrase, this key is the only other way to open your records. The app shows it only now and does not keep it.</p>
       <p className="recovery-key" data-testid="recovery-key">
         {recoveryKey}

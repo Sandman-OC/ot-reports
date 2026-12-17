@@ -96,3 +96,26 @@ export async function unlock(page: Page, passphrase = PASSPHRASE): Promise<void>
 export async function opened(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Made-up clients' })).toBeVisible();
 }
+
+/** Saves a backup from the Backup panel and returns where the downloaded file was kept. */
+export async function saveBackup(page: Page, scope: string, passphrase: string): Promise<string> {
+  const form = page.getByRole('form', { name: 'Save a backup' });
+  await form.getByLabel('What to back up').selectOption({ label: scope });
+  await form.getByLabel('Backup passphrase', { exact: true }).fill(passphrase);
+  await form.getByLabel('Type it again').fill(passphrase);
+  const download = page.waitForEvent('download');
+  await form.getByRole('button', { name: 'Save backup file' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^ot-reports-(client-)?backup-\d{4}-\d{2}-\d{2}\.otbackup$/);
+  const path = test.info().outputPath(`${Date.now()}-${file.suggestedFilename()}`);
+  await file.saveAs(path);
+  return path;
+}
+
+/** Restores a backup file with its passphrase from the Backup panel. */
+export async function restore(page: Page, path: string, passphrase: string) {
+  const form = page.getByRole('form', { name: 'Restore a backup' });
+  await form.getByLabel('Backup file').setInputFiles(path);
+  await form.getByLabel('Backup passphrase').fill(passphrase);
+  await form.getByRole('button', { name: 'Restore' }).click();
+}

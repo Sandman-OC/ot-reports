@@ -133,7 +133,7 @@ test('a backup of everything restores into a new store and says what it added', 
   const { vault: fresh } = await setUpVault(other, 'a different store passphrase');
   const summary = await fresh.restoreBackup(file, 'backup passphrase 2026');
   assert.deepEqual(summary.added.map((r) => r.id).sort(), ['c1', 'c1:goal-a', 'c2']);
-  assert.deepEqual(summary.updated, []);
+  assert.deepEqual([summary.updated, summary.repaired], [[], []]);
   assert.deepEqual((await fresh.openAll()).records.find((r) => r.id === 'c1')?.value, ava);
 
   // Restoring the same file again adds nothing.
@@ -223,4 +223,24 @@ test('delete everything removes the keys and records', async () => {
   assert.equal(await vaultState(backend), 'new');
   assert.equal(backend.records.size, 0);
   assert.ok(vault.locked);
+});
+
+test('restoring a backup replaces a stored record that fails its check, even when the stored copy looks newer', async () => {
+  const { vault, backend } = await storeWithTwoClients();
+  const file = await vault.exportBackup('backup passphrase 2026', null, 5_000);
+  // Damaged after the backup; its clear timestamp still matches the backup's copy.
+  backend.records.get('c1')!.ct[2]! ^= 0x01;
+  assert.deepEqual(
+    (await vault.openAll()).tampered.map((t) => t.id),
+    ['c1'],
+  );
+  const summary = await vault.restoreBackup(file, 'backup passphrase 2026');
+  assert.deepEqual(
+    summary.repaired.map((r) => r.id),
+    ['c1'],
+  );
+  assert.deepEqual([summary.added.length, summary.updated.length, summary.unchanged], [0, 0, 2]);
+  const { records, tampered } = await vault.openAll();
+  assert.deepEqual(tampered, []);
+  assert.deepEqual(records.find((r) => r.id === 'c1')?.value, ava);
 });

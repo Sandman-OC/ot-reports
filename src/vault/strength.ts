@@ -57,10 +57,12 @@ function guessable(text: string): boolean[] {
   return cheap;
 }
 
-// A run of three or more letters is guessed as a word from a list of about
-// 20,000, not letter by letter: log2(20,000) is about 14.3 bits, one more
-// when it has capitals.
+// A run of three or more letters is guessed as words from a list of about
+// 20,000, not letter by letter: log2(20,000) is about 14.3 bits a word, one
+// more when it has capitals. A long run is several words run together
+// (correcthorsebatterystaple), counted as one word per WORD_LETTERS letters.
 const WORD_BITS = 14.3;
+const WORD_LETTERS = 7;
 // A guessable character still costs a little: which word, which run.
 const GUESSABLE_BITS = 1.5;
 const SEPARATOR_BITS = 1;
@@ -77,8 +79,9 @@ function estimateBits(text: string): number {
     if (j - i >= 3) {
       let letterBits = 0;
       for (let k = i; k < j; k++) letterBits += charBits(k);
-      const word = WORD_BITS + (/[A-Z]/.test(text.slice(i, j)) ? 1 : 0);
-      bits += Math.min(word, letterBits);
+      const words = Math.ceil((j - i) / WORD_LETTERS);
+      const wordBits = words * WORD_BITS + (/[A-Z]/.test(text.slice(i, j)) ? 1 : 0);
+      bits += Math.min(wordBits, letterBits);
       i = j;
       continue;
     }
