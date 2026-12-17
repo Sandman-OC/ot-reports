@@ -1,0 +1,67 @@
+import { expect, test as base, type Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { serve, type Site } from '../scripts/serve.ts';
+
+export const DIST = join(import.meta.dirname, '..', 'dist');
+
+/** The paths a browser may ask the app's host for: the built files, and / for the page. */
+export function builtPaths(dist = DIST): Set<string> {
+  const files = readdirSync(dist, { recursive: true, encoding: 'utf8' }).map((f) => `/${f.replaceAll('\\', '/')}`);
+  return new Set(['/', ...files.filter((f) => !f.split('/').some((part) => part.startsWith('_')))]);
+}
+
+/** The running version, as the build's service worker names it. */
+export function builtVersion(dist = DIST): string {
+  const match = /const CACHE = 'ot-reports-([^']+)'/.exec(readFileSync(join(dist, 'sw.js'), 'utf8'));
+  if (!match) throw new Error('no version in dist/sw.js; build first');
+  return match[1]!;
+}
+
+export interface Served extends Site {
+  /** Every path the browser asked the server for, in order. */
+  seen: string[];
+}
+
+/** Starts a server of its own for one test, on a free port, logging each request. */
+export async function startSite(root = DIST): Promise<Served> {
+  const seen: string[] = [];
+  const site = await serve(root, 0, (path) => seen.push(path));
+  return Object.assign(site, { seen });
+}
+
+/**
+ * Each test gets a fresh server on a free port: a service worker and its
+ * stored files belong to an address, so nothing carries from one test to
+ * the next.
+ */
+export const test = base.extend<{ site: Served }>({
+  site: async ({}, use) => {
+    const site = await startSite();
+    await use(site);
+    await new Promise((r) => site.server.close(r));
+  },
+  baseURL: async ({ site }, use) => use(site.url),
+});
+
+export { expect };
+
+/** Opens the app and waits until it is stored for offline use and running from its service worker. */
+export async function openInstalled(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByTestId('offline-status')).toContainText('Works offline');
+  await expect(page.getByTestId('version')).toBeVisible();
+}
+
+/** Waits until the page has drawn what it last did, two animation frames on. */
+export async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+/** Saves a screenshot to the evidence folder when E2E_EVIDENCE_DIR is set. */
+export async function evidence(page: Page, name: string): Promise<void> {
+  const dir = process.env.E2E_EVIDENCE_DIR;
+  if (!dir) return;
+  await settled(page);
+  await page.screenshot({ path: join(dir, `${test.info().project.name}-${name}.png`), fullPage: true });
+}
