@@ -106,6 +106,9 @@ ciphertext plus record ids, kinds and timestamps. The key lives only in
 memory. The app locks after 10 minutes idle (adjustable 2-60) or on Lock now,
 and clears the screen when it locks. Persistent storage is requested on first
 run.
+A backup file uses the same scheme under its own data key and salt, wrapped
+by a backup passphrase and by a secret derived one way from the recovery key,
+so the printed recovery key also opens every backup.
 
 ### Network lock
 

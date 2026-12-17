@@ -3,6 +3,7 @@
 // data key as a non-extractable CryptoKey and nothing else secret.
 import type { Backend, KeyMeta, StoredRecord } from './backend.ts';
 import {
+  backupSecretFromRecovery,
   deriveWrappingKey,
   formatRecoveryKey,
   fromBase64,
@@ -24,6 +25,8 @@ import {
 const PASSPHRASE_AAD = 'ot-reports:data-key:v1:passphrase';
 const RECOVERY_AAD = 'ot-reports:data-key:v1:recovery';
 const BACKUP_KEY_AAD = 'ot-reports:backup-key:v1';
+const BACKUP_RECOVERY_AAD = 'ot-reports:backup-key:v1:recovery';
+const RECOVERY_BACKUP_SECRET_AAD = 'ot-reports:recovery-backup-secret:v1';
 
 /**
  * Every clear field of a record is bound into its GCM check, so changing an
@@ -107,6 +110,19 @@ async function unwrap(kek: CryptoKey, sealed: Sealed, aad: string, error: () => 
   }
 }
 
+/** Wraps the data key for a recovery key, and keeps that key's backup secret sealed under the data key. */
+async function wrapForRecovery(recovery: Uint8Array, raw: Uint8Array): Promise<Pick<KeyMeta, 'byRecovery' | 'recoveryBackup'>> {
+  const secret = await backupSecretFromRecovery(recovery);
+  try {
+    return {
+      byRecovery: await seal(await recoveryWrappingKey(recovery), raw, RECOVERY_AAD),
+      recoveryBackup: await seal(await importDataKey(raw), secret, RECOVERY_BACKUP_SECRET_AAD),
+    };
+  } finally {
+    secret.fill(0);
+  }
+}
+
 export type VaultState = 'new' | 'locked';
 
 export async function vaultState(backend: Backend): Promise<VaultState> {
@@ -129,7 +145,7 @@ export async function setUpVault(backend: Backend, passphrase: string, now = Dat
     const meta: KeyMeta = {
       version: 1,
       ...(await wrapWithPassphrase(raw, passphrase)),
-      byRecovery: await seal(await recoveryWrappingKey(recovery), raw, RECOVERY_AAD),
+      ...(await wrapForRecovery(recovery, raw)),
       recoveryConfirmed: false,
       createdAt: now,
       lastFullBackupAt: null,
@@ -149,7 +165,7 @@ async function finishUnlock(backend: Backend, meta: KeyMeta, raw: Uint8Array): P
       // The recovery key shown at setup was never confirmed (the page closed
       // first); it is not stored, so make a new one to show.
       const recovery = randomBytes(32);
-      await backend.putMeta({ ...meta, byRecovery: await seal(await recoveryWrappingKey(recovery), raw, RECOVERY_AAD) });
+      await backend.putMeta({ ...meta, ...(await wrapForRecovery(recovery, raw)) });
       newRecoveryKey = formatRecoveryKey(recovery);
       recovery.fill(0);
     }
@@ -185,9 +201,11 @@ export async function unlockWithRecoveryKey(backend: Backend, recoveryText: stri
   return finishUnlock(backend, rewrapped, raw);
 }
 
-// The backup file: its own random data key, wrapped by a key derived from the
-// backup passphrase with its own salt, then every record sealed again under
-// that key with the same per-record binding as the store.
+// The backup file: its own random data key, wrapped twice - by a key derived
+// from the backup passphrase with its own salt, and by the store's recovery
+// key's backup secret, so the printed recovery key also opens it - then every
+// record sealed again under that key with the same per-record binding as the
+// store.
 interface BackupFile {
   format: 'ot-reports-backup';
   version: 1;
@@ -195,6 +213,7 @@ interface BackupFile {
   scope: 'everything' | 'client';
   kdf: { salt: string; iterations: number };
   key: { iv: string; ct: string };
+  keyByRecovery: { iv: string; ct: string };
   records: { id: string; kind: string; createdAt: number; updatedAt: number; iv: string; ct: string }[];
 }
 
@@ -322,6 +341,9 @@ export class Vault {
       const backupKey = await importDataKey(raw);
       const kek = await deriveWrappingKey(passphrase, salt, PBKDF2_ITERATIONS);
       const wrapped = await seal(kek, raw, BACKUP_KEY_AAD);
+      const secret = await open(this.#dataKey(), (await this.meta()).recoveryBackup, RECOVERY_BACKUP_SECRET_AAD);
+      const byRecovery = await seal(await importDataKey(secret), raw, BACKUP_RECOVERY_AAD);
+      secret.fill(0);
       const records: BackupFile['records'] = [];
       for (const r of stored) {
         const plain = await open(this.#dataKey(), r, recordAad(r)).catch((e) => {
@@ -338,6 +360,7 @@ export class Vault {
         scope: clientId === null ? 'everything' : 'client',
         kdf: { salt: toBase64(salt), iterations: PBKDF2_ITERATIONS },
         key: { iv: toBase64(wrapped.iv), ct: toBase64(wrapped.ct) },
+        keyByRecovery: { iv: toBase64(byRecovery.iv), ct: toBase64(byRecovery.ct) },
         records,
       };
       if (clientId === null) await this.backend.putMeta({ ...(await this.meta()), lastFullBackupAt: now });
@@ -348,13 +371,36 @@ export class Vault {
   }
 
   /**
+   * Unwraps a backup's key with what the OT typed: the printed recovery key of
+   * the store that made it, or the backup passphrase. Text that reads as a
+   * recovery key is tried as one first, which costs no key stretching.
+   */
+  async #openBackupKey(file: BackupFile, typed: string): Promise<Uint8Array> {
+    const wrong = () => new WrongPassphraseError('That passphrase or recovery key does not open this backup.');
+    const recovery = parseRecoveryKey(typed);
+    if (recovery && file.keyByRecovery) {
+      const secret = await backupSecretFromRecovery(recovery);
+      recovery.fill(0);
+      try {
+        return await open(await importDataKey(secret), { iv: fromBase64(file.keyByRecovery.iv), ct: fromBase64(file.keyByRecovery.ct) }, BACKUP_RECOVERY_AAD);
+      } catch (e) {
+        if (!(e instanceof IntegrityError)) throw e;
+      } finally {
+        secret.fill(0);
+      }
+    }
+    const kek = await deriveWrappingKey(typed, fromBase64(file.kdf.salt), file.kdf.iterations);
+    return unwrap(kek, { iv: fromBase64(file.key.iv), ct: fromBase64(file.key.ct) }, BACKUP_KEY_AAD, wrong);
+  }
+
+  /**
    * Merges a backup into the store by record id: a record not here is added,
    * one here but older than the backup's, or failing its integrity check, is
    * replaced, and the rest stay. The
    * whole backup is opened and checked before anything is written, so a
    * wrong passphrase or a changed file writes nothing.
    */
-  async restoreBackup(text: string, passphrase: string): Promise<RestoreSummary> {
+  async restoreBackup(text: string, secret: string): Promise<RestoreSummary> {
     this.#dataKey();
     let file: BackupFile;
     try {
@@ -368,8 +414,7 @@ export class Vault {
     if (!Number.isInteger(file.kdf?.iterations) || file.kdf.iterations < 100_000 || file.kdf.iterations > 10_000_000) {
       throw new BackupError('That backup file is damaged.');
     }
-    const kek = await deriveWrappingKey(passphrase, fromBase64(file.kdf.salt), file.kdf.iterations);
-    const raw = await unwrap(kek, { iv: fromBase64(file.key.iv), ct: fromBase64(file.key.ct) }, BACKUP_KEY_AAD, () => new WrongPassphraseError('That passphrase does not open this backup.'));
+    const raw = await this.#openBackupKey(file, secret);
     const backupKey = await importDataKey(raw);
     raw.fill(0);
 

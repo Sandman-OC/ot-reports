@@ -65,12 +65,16 @@ Code in `src/vault/`; the scheme is in docs/PLAN.md under Encryption.
 - If the page closes before the OT confirms keeping the recovery key, the
   next unlock makes and shows a new one.
 - A backup file is the records sealed again under a new data key, wrapped by
-  a backup passphrase with its own salt. Restore opens and checks the whole
+  a backup passphrase with its own salt, and also by a secret derived one way
+  (HKDF-SHA-256) from the store's recovery key, so the printed recovery key
+  opens every backup if the backup passphrase is lost. The file holds neither
+  the recovery key nor anything that gives it. Restore opens and checks the whole
   file before writing, then, by id, adds missing records, replaces older ones
   and replaces any stored copy that fails its check whatever its timestamp,
   and lists the clients it added.
 - A recovery key re-issued at unlock says that any key printed before no
-  longer works. If the browser refuses storage, the app says so.
+  longer works, for unlocking and for backups made from then on. If the
+  browser refuses storage, the app says so.
 - The OT's name, qualification, registration number, practice name, idle
   time and letterhead logo are records like any other.
 

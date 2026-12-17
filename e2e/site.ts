@@ -112,10 +112,10 @@ export async function saveBackup(page: Page, scope: string, passphrase: string):
   return path;
 }
 
-/** Restores a backup file with its passphrase from the Backup panel. */
-export async function restore(page: Page, path: string, passphrase: string) {
+/** Restores a backup file with its passphrase, or the store's recovery key, from the Backup panel. */
+export async function restore(page: Page, path: string, secret: string) {
   const form = page.getByRole('form', { name: 'Restore a backup' });
   await form.getByLabel('Backup file').setInputFiles(path);
-  await form.getByLabel('Backup passphrase').fill(passphrase);
+  await form.getByLabel('Backup passphrase or recovery key').fill(secret);
   await form.getByRole('button', { name: 'Restore' }).click();
 }

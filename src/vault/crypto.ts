@@ -40,6 +40,19 @@ export function recoveryWrappingKey(recovery: Uint8Array): Promise<CryptoKey> {
   return subtle.importKey('raw', recovery as BufferSource, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
+/**
+ * The secret that lets the printed recovery key open backups. The store keeps
+ * it, sealed under the data key, so a backup made while unlocked can be
+ * wrapped for the recovery key without the OT typing it. It is derived one
+ * way (HKDF-SHA-256) so that holding it does not give the recovery key, which
+ * would also open the store's own wrapped key and reset the passphrase.
+ */
+export async function backupSecretFromRecovery(recovery: Uint8Array): Promise<Uint8Array> {
+  const base = await subtle.importKey('raw', recovery as BufferSource, 'HKDF', false, ['deriveBits']);
+  const info = encoder.encode('ot-reports:backup-recovery:v1');
+  return new Uint8Array(await subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info }, base, 256));
+}
+
 export function importDataKey(raw: Uint8Array): Promise<CryptoKey> {
   return subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }

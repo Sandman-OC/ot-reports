@@ -283,7 +283,7 @@ function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients:
       saveFile(`ot-reports-${clientId ? 'client-' : ''}backup-${localDate()}.otbackup`, text);
       setPassphrase('');
       setConfirm('');
-      setSaved(`Saved a backup of ${clientId ? 'one client' : 'everything'}. It opens only with the backup passphrase you chose: keep that passphrase somewhere apart from the file.`);
+      setSaved(`Saved a backup of ${clientId ? 'one client' : 'everything'}. It opens with the backup passphrase you chose or with your printed recovery key: keep both somewhere apart from the file.`);
       await reload();
     } catch (err) {
       setSaveError(message(err));
@@ -314,7 +314,7 @@ function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients:
     <section className="panel" aria-labelledby="backup-heading">
       <h2 id="backup-heading">Backup</h2>
       <p className="muted">
-        A backup is one encrypted file. Save it only to storage your practice approves. It opens with the backup passphrase you choose here, which can be your app passphrase.
+        A backup is one encrypted file. Save it only to storage your practice approves. It opens with the backup passphrase you choose here, or with your printed recovery key if that passphrase is lost.
       </p>
       <form onSubmit={save} aria-label="Save a backup">
         <div className="fields">
@@ -345,7 +345,7 @@ function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients:
         <div className="fields">
           <label htmlFor="restore-file">Backup file</label>
           <input id="restore-file" type="file" accept=".otbackup,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <label htmlFor="restore-passphrase">Backup passphrase</label>
+          <label htmlFor="restore-passphrase">Backup passphrase or recovery key</label>
           <input id="restore-passphrase" type="password" autoComplete="off" spellCheck={false} value={restorePassphrase} onChange={(e) => setRestorePassphrase(e.target.value)} />
         </div>
         {restoreError && (

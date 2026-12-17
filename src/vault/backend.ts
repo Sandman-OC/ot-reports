@@ -23,6 +23,8 @@ export interface KeyMeta {
   kdf: { salt: Uint8Array; iterations: number };
   byPassphrase: Sealed;
   byRecovery: Sealed;
+  /** The recovery key's backup secret (crypto.ts, backupSecretFromRecovery), sealed under the data key: every backup is also wrapped for it. */
+  recoveryBackup: Sealed;
   /** False until the OT confirms they kept the recovery key; while false, the next unlock makes and shows a new one. */
   recoveryConfirmed: boolean;
   createdAt: number;

@@ -187,6 +187,42 @@ test('a wrong backup passphrase, or a changed backup file, restores nothing', as
   await assert.rejects(vault.restoreBackup('{"hello":1}', 'backup passphrase 2026'), /not a backup from this app/);
 });
 
+// The captain's ruling on the review: the printed recovery key also opens every backup, for when the backup passphrase is lost.
+test("the store's printed recovery key opens its backups in a new store; another store's key does not", async () => {
+  const { vault, recoveryKey } = await storeWithTwoClients();
+  const file = await vault.exportBackup('backup passphrase 2026', null, 5_000);
+  const compact = recoveryKey.replaceAll('-', '');
+  assert.ok(!file.includes(recoveryKey) && !file.includes(compact), 'the backup file does not hold the recovery key');
+
+  const { vault: fresh, recoveryKey: freshKey } = await setUpVault(new MemoryBackend(), 'a different store passphrase');
+  await assert.rejects(fresh.restoreBackup(file, freshKey), /passphrase or recovery key does not open this backup/);
+  assert.deepEqual((await fresh.openAll()).records, []);
+  // Typed in lower case, as a person may copy it from paper.
+  const summary = await fresh.restoreBackup(file, recoveryKey.toLowerCase());
+  assert.deepEqual(summary.added.map((r) => r.id).sort(), ['c1', 'c1:goal-a', 'c2']);
+  assert.deepEqual((await fresh.openAll()).records.find((r) => r.id === 'c1')?.value, ava);
+});
+
+test('after the recovery key is re-issued, new backups open with the new key and not the old one', async () => {
+  const { backend, recoveryKey } = await storeWithTwoClients({ confirmRecovery: false });
+  const { vault, newRecoveryKey } = await unlockWithPassphrase(backend, PASSPHRASE);
+  const file = await vault.exportBackup('backup passphrase 2026');
+  const { vault: fresh } = await setUpVault(new MemoryBackend(), 'a different store passphrase');
+  await assert.rejects(fresh.restoreBackup(file, recoveryKey), /does not open this backup/);
+  assert.equal((await fresh.restoreBackup(file, newRecoveryKey!)).added.length, 3);
+});
+
+test('unlocking with the recovery key keeps it opening backups made before and after', async () => {
+  const { backend, vault, recoveryKey } = await storeWithTwoClients();
+  const before = await vault.exportBackup('backup passphrase 2026');
+  const { vault: reopened } = await unlockWithRecoveryKey(backend, recoveryKey, 'lantern copper meadow ninety');
+  const after = await reopened.exportBackup('backup passphrase 2027');
+  for (const file of [before, after]) {
+    const { vault: fresh } = await setUpVault(new MemoryBackend(), 'a different store passphrase');
+    assert.equal((await fresh.restoreBackup(file, recoveryKey)).added.length, 3);
+  }
+});
+
 test('a backup stops at a record that fails its check, rather than leaving it out', async () => {
   const { vault, backend } = await storeWithTwoClients();
   backend.records.get('c2')!.ct[0]! ^= 0x01;

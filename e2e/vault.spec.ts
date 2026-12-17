@@ -374,7 +374,7 @@ test('when the browser refuses storage, the app says so instead of showing a bla
 
 test('backup round trip: everything and one client, restored with what was added named', async ({ page }) => {
   await openInstalled(page);
-  await setUpStore(page);
+  const recoveryKey = await setUpStore(page);
   const names = await makeClients(page, 3);
   await saveSettings(page);
 
@@ -395,13 +395,14 @@ test('backup round trip: everything and one client, restored with what was added
   expect((await storedRecords(page)).filter((r) => r.kind === 'client')).toHaveLength(2);
 
   await restore(page, one, 'not the backup passphrase');
-  await expect(page.getByRole('form', { name: 'Restore a backup' }).getByRole('alert')).toHaveText('That passphrase does not open this backup.');
+  await expect(page.getByRole('form', { name: 'Restore a backup' }).getByRole('alert')).toHaveText('That passphrase or recovery key does not open this backup.');
   await expect(page.getByRole('article')).toHaveCount(2);
   await restore(page, one, 'one client backup phrase');
   await expect(page.getByTestId('restore-result')).toHaveText(`Added 1 client: ${names[0]}.`);
   await expect(page.getByRole('article')).toHaveCount(3);
 
-  // Delete everything, set up again, and restore the whole backup.
+  // Delete everything, set up again, and restore the whole backup with the old store's printed recovery key:
+  // the backup passphrase is treated as lost here.
   await page.getByRole('button', { name: 'Delete everything…' }).click();
   const confirmAll = page.getByRole('button', { name: 'Delete everything', exact: true });
   await expect(confirmAll).toBeDisabled();
@@ -409,9 +410,12 @@ test('backup round trip: everything and one client, restored with what was added
   await confirmAll.click();
   await expect(page.getByRole('heading', { name: 'Set up the encrypted store' })).toBeVisible();
   expectNoneOf(await pageText(page), names, 'the page after deleting everything');
-  await setUpStore(page, 'a brand new store passphrase');
+  const newRecoveryKey = await setUpStore(page, 'a brand new store passphrase');
   await expect(page.getByRole('article')).toHaveCount(0);
-  await restore(page, everything, 'backup passphrase 2026');
+  await restore(page, everything, newRecoveryKey);
+  await expect(page.getByRole('form', { name: 'Restore a backup' }).getByRole('alert')).toHaveText('That passphrase or recovery key does not open this backup.');
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await restore(page, everything, recoveryKey.toLowerCase());
   const result = page.getByTestId('restore-result');
   await expect(result).toContainText('Added 3 clients:');
   for (const n of names) await expect(result).toContainText(n);
