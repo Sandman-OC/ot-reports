@@ -55,7 +55,8 @@ Code in `src/vault/`; the scheme is in docs/PLAN.md under Encryption.
   timestamps are bound into each record's GCM check, so changing them, or
   moving a ciphertext to another record, fails the check like changing the
   ciphertext does. A record that fails its check is listed on screen and not
-  used; a backup refuses to run while one is present.
+  used; a backup refuses to run while one is present. The OT repairs it by
+  restoring a backup that holds it, or deletes it after a confirmation.
 - A record belonging to a client has an id that starts with the client's id
   and a colon, so one client's records are found without a readable link.
 - In memory the data key is a non-extractable CryptoKey. The app locks after
@@ -65,8 +66,11 @@ Code in `src/vault/`; the scheme is in docs/PLAN.md under Encryption.
   next unlock makes and shows a new one.
 - A backup file is the records sealed again under a new data key, wrapped by
   a backup passphrase with its own salt. Restore opens and checks the whole
-  file before writing, then adds missing records and replaces older ones by
-  id, and lists the clients it added.
+  file before writing, then, by id, adds missing records, replaces older ones
+  and replaces any stored copy that fails its check whatever its timestamp,
+  and lists the clients it added.
+- A recovery key re-issued at unlock says that any key printed before no
+  longer works. If the browser refuses storage, the app says so.
 - The OT's name, qualification, registration number, practice name, idle
   time and letterhead logo are records like any other.
 
@@ -108,4 +112,4 @@ of the journeys there.
 | `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
 | `e2e/update.spec.ts` | The app opens offline, and a new version waits for the Update press |
-| `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report, backup round trip, delete with confirmation, and the backup reminder |
+| `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |

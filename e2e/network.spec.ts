@@ -46,6 +46,9 @@ test('the app loads only its own files and sends nothing while it is used', asyn
   await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible();
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Make a made-up client' }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
+  const backup = await saveBackup(page, 'Everything: all clients and settings', 'backup passphrase 2026');
+  await restore(page, backup, 'backup passphrase 2026');
+  await expect(page.getByTestId('restore-result')).toHaveText('Added no clients. 4 records were already here and kept as they are.');
   await page.getByRole('button', { name: 'Lock now' }).click();
   await unlock(page);
   await expect(page.getByRole('article')).toHaveCount(3);
