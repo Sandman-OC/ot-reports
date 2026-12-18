@@ -52,7 +52,7 @@ All three pictures come from the built app with made-up details.
 
 ![First run: the OT sets a passphrase of 12 characters or more, rated by a strength meter, to create the encrypted store](docs/pictures/setup.png)
 
-![A made-up client in the encrypted store: profile, facts tagged by source, and COPM goals, marked as made up](docs/pictures/client.png)
+![A made-up client's intake facts: each fact with its source, date, setting and NDIS domain tags, entered from the keyboard](docs/pictures/client.png)
 
 ![The time log: minutes per report written the usual way, the medians per report type, and the research's estimate beside them](docs/pictures/time-log.png)
 
