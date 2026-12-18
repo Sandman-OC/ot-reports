@@ -315,3 +315,61 @@ button.danger {
     display: none !important;
   }
 }
+
+.compare {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.compare th,
+.compare td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.compare thead th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.compare tbody th {
+  font-weight: normal;
+}
+
+.estimate {
+  border-left: 3px solid var(--accent);
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
+.entries {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.entries li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.entries .row {
+  margin-top: 0;
+}
+
+.muted-inline {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+input.minutes {
+  width: 5rem;
+}

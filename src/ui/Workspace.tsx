@@ -1,4 +1,4 @@
-// The open store: made-up clients, backup and restore, and settings. All of
+// The open store: made-up clients, the time log, backup and restore, and settings. All of
 // it is state of this component, so locking (which unmounts it) leaves no
 // decrypted content in the page.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -7,6 +7,9 @@ import { fromBase64, toBase64 } from '../vault/crypto.ts';
 import type { KeyMeta } from '../vault/backend.ts';
 import { BackupError, TamperedRecordError, WrongPassphraseError, type PlainRecord, type RestoreSummary, type Vault } from '../vault/vault.ts';
 import { NewPassphrase, newPassphraseValid } from './Passphrase.tsx';
+import { localDate, saveFile } from './files.ts';
+import { TimeLog } from './TimeLog.tsx';
+import { timeEntries, type TimeEntry } from '../timelog/timelog.ts';
 import {
   backupReminder,
   clampIdleMinutes,
@@ -27,27 +30,13 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-function localDate(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 const fullName = (c: Client) => `${c.givenName} ${c.familyName}`;
-
-/** Hands the OT a file to save. Backups go to storage the practice approves; the app cannot see where. */
-function saveFile(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  // Some browsers start the download after the click returns; revoking at once can cancel it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 interface Loaded {
   clients: PlainRecord<Client>[];
   settings: Settings;
   logo: Logo | null;
+  times: PlainRecord<TimeEntry>[];
   tampered: TamperedRecordError[];
   meta: KeyMeta;
 }
@@ -59,6 +48,7 @@ async function load(vault: Vault): Promise<Loaded> {
     clients: records.filter((r) => r.kind === 'client').sort((a, b) => b.createdAt - a.createdAt) as PlainRecord<Client>[],
     settings: { ...EMPTY_SETTINGS, ...settings },
     logo: (records.find((r) => r.id === LOGO_ID)?.value as Logo | undefined) ?? null,
+    times: timeEntries(records),
     tampered,
     meta: await vault.meta(),
   };
@@ -105,6 +95,7 @@ export function Workspace({ vault, onIdleMinutes, onDeletedEverything }: { vault
         </p>
       )}
       <Clients vault={vault} clients={data.clients} reload={reload} />
+      <TimeLog vault={vault} entries={data.times} reload={reload} />
       <Backup vault={vault} clients={data.clients} reload={reload} onRestored={() => setRestores((n) => n + 1)} />
       <SettingsPanel key={restores} vault={vault} data={data} reload={reload} onDeletedEverything={onDeletedEverything} />
     </>
@@ -252,7 +243,7 @@ function describeRestore(s: RestoreSummary): string {
   const added = s.added.filter((r) => r.kind === 'client').map((r) => fullName(r.value as Client));
   const otherAdded = s.added.length - added.length;
   const parts = [added.length ? `Added ${added.length} client${added.length === 1 ? '' : 's'}: ${added.join(', ')}.` : 'Added no clients.'];
-  if (otherAdded) parts.push(`Added ${otherAdded} other record${otherAdded === 1 ? '' : 's'} (settings or a client's details).`);
+  if (otherAdded) parts.push(`Added ${otherAdded} other record${otherAdded === 1 ? '' : 's'} (settings, time log entries or a client's details).`);
   if (s.repaired.length) parts.push(`Replaced ${s.repaired.length} damaged record${s.repaired.length === 1 ? '' : 's'} with the backup's copy.`);
   if (s.updated.length) parts.push(`Replaced ${s.updated.length} record${s.updated.length === 1 ? '' : 's'} with the backup's newer copy.`);
   if (s.unchanged) parts.push(s.unchanged === 1 ? '1 record was already here and kept as it is.' : `${s.unchanged} records were already here and kept as they are.`);

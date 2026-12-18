@@ -7,8 +7,8 @@ on the OT's computer: the app sends nothing over the internet.
 
 The plan, the decisions made on it and the order of the build are in
 [docs/PLAN.md](docs/PLAN.md). Built so far: the app's shell (offline install,
-the network lock and its tests, made-up demo clients) and the encrypted
-store with its lock and backups. Until the client file arrives, the only
+the network lock and its tests, made-up demo clients), the encrypted
+store with its lock and backups, and the time log. Until the client file arrives, the only
 clients the app saves are made-up ones.
 
 ## Privacy rules for everyone working on the app
@@ -78,6 +78,28 @@ Code in `src/vault/`; the scheme is in docs/PLAN.md under Encryption.
 - The OT's name, qualification, registration number, practice name, idle
   time and letterhead logo are records like any other.
 
+## The time log
+
+Code in `src/timelog/`, screen in `src/ui/TimeLog.tsx`. It measures the
+plan's estimated saving against the OT's own baseline.
+
+- An entry holds a report type, a date and minutes, and nothing else: no
+  client, report id or free text. Entries are records of kind `time` in the
+  encrypted store, with ids starting `timelog:`, so deleting a client leaves
+  the log as it is.
+- Reports written the usual way are typed in by the OT as the baseline.
+- A report written in the app records its active writing time:
+  `useWritingTime` counts the time between edits inside the report's
+  editable area, leaving out any pause over 2 minutes, and saves it every
+  15 seconds. The report editor (piece 5) starts each report's entry with
+  `startAppEntry` and attaches the hook. The OT can type their own minutes
+  over the recorded ones, and go back to the recorded ones.
+- The comparison shows the median minutes and count per report type, the
+  usual way and with the app, beside the research's estimate of 10-25% less
+  (an inference, not a measurement).
+- "Save the log as CSV" writes the entries' own fields only, so the file can
+  be shared without client details.
+
 ## Updates
 
 A new version is stored in the background when the OT opens the app online,
@@ -113,7 +135,9 @@ of the journeys there.
 | `test/network-apis.test.ts` | The network code check finds each forbidden interface, allows `fetch` in the service worker only, and passes on the source |
 | `test/demo-client.test.ts` | Demo clients are made-up, repeatable from their seed, and have ages that agree with their birth dates |
 | `test/vault.test.ts` | Wrong passphrase, recovery key, passphrase change, a fresh IV per write, tamper detection, and backup and restore |
+| `test/timelog.test.ts` | Pauses over 2 minutes left out of writing time, the OT's correction kept and undone, baseline entries checked, medians and counts per report type, and the CSV's exact columns |
 | `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
 | `e2e/update.spec.ts` | The app opens offline, and a new version waits for the Update press |
+| `e2e/timelog.spec.ts` | Baseline entry, recorded minutes from a restored backup, a correction, the medians, the CSV with no client details, the log encrypted at rest and kept across a lock |
 | `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |

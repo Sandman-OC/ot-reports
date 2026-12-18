@@ -279,6 +279,12 @@ export class Vault {
     return { records, tampered };
   }
 
+  /** Opens one record, or null when there is none with that id. A record failing its check throws TamperedRecordError. */
+  async get<T = unknown>(id: string): Promise<PlainRecord<T> | null> {
+    const stored = (await this.backend.all()).find((r) => r.id === id);
+    return stored ? ((await this.#open(stored)) as PlainRecord<T>) : null;
+  }
+
   /** Writes a record, sealed with a fresh IV. Keeps its first createdAt. */
   async put<T>(id: string, kind: string, value: T, now = Date.now()): Promise<PlainRecord<T>> {
     const existing = (await this.backend.all()).find((r) => r.id === id);

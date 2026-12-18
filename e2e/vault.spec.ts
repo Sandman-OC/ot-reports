@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { SURNAMES } from '../src/demo/demoClient.ts';
-import { evidence, expect, opened, openInstalled, PASSPHRASE, restore, saveBackup, setUpStore, test, unlock } from './site.ts';
+import { evidence, expect, expectNoneOf, opened, openInstalled, PASSPHRASE, rawStore, restore, saveBackup, setUpStore, storedRecords, test, unlock } from './site.ts';
 
 /** Made-up practice details, saved in Settings. */
 const OT = { name: 'Pat Example', qualification: 'BOccThy (made up)', registration: 'OCC0000000001', practice: 'Wattle Example Therapy' };
@@ -30,66 +30,9 @@ async function saveSettings(page: Page) {
   await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible();
 }
 
-/**
- * Every byte IndexedDB holds for the app, as text: strings as they are and
- * byte arrays read both as UTF-8 and one character per byte, so readable
- * text in any field shows up.
- */
-async function rawStore(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('ot-reports');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    const out: string[] = [];
-    const walk = (v: unknown): void => {
-      if (v instanceof Uint8Array || v instanceof ArrayBuffer) {
-        const bytes = v instanceof ArrayBuffer ? new Uint8Array(v) : v;
-        out.push(new TextDecoder().decode(bytes), String.fromCharCode(...bytes));
-      } else if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) (out.push(k), walk(x));
-      else out.push(String(v));
-    };
-    for (const name of Array.from(db.objectStoreNames)) {
-      const tx = db.transaction(name);
-      const store = tx.objectStore(name);
-      const [keys, values] = await Promise.all(
-        [store.getAllKeys(), store.getAll()].map((r) => new Promise<unknown[]>((resolve) => (r.onsuccess = () => resolve(r.result as unknown[])))),
-      );
-      out.push(name);
-      walk(keys);
-      walk(values);
-    }
-    db.close();
-    return out.join('\n');
-  });
-}
-
-async function storedRecords(page: Page): Promise<{ id: string; kind: string }[]> {
-  return page.evaluate(
-    () =>
-      new Promise((resolve, reject) => {
-        const req = indexedDB.open('ot-reports');
-        req.onsuccess = () => {
-          const get = req.result.transaction('records').objectStore('records').getAll();
-          get.onsuccess = () => {
-            resolve(get.result.map((r: { id: string; kind: string }) => ({ id: r.id, kind: r.kind })));
-            req.result.close();
-          };
-        };
-        req.onerror = () => reject(req.error);
-      }),
-  );
-}
-
 /** Everything the page shows or holds in its fields, for checking nothing decrypted is left. */
 async function pageText(page: Page): Promise<string> {
   return page.evaluate(() => [document.documentElement.outerHTML, document.body.innerText, ...Array.from(document.querySelectorAll('input'), (i) => i.value)].join('\n'));
-}
-
-function expectNoneOf(text: string, secrets: string[], where: string) {
-  for (const s of secrets) expect(text.includes(s), `${where} holds "${s}"`).toBe(false);
 }
 
 test('first run: a short passphrase is refused, the meter rates it, and the recovery key is shown once', async ({ page }) => {
