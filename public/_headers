@@ -2,10 +2,15 @@
 # The network lock: the page may load only this app's own files and may
 # connect nowhere. vite.config.ts copies this policy into index.html as a
 # meta tag, so it also holds wherever these headers are not sent.
+# Cloudflare adds Network Error Logging headers (NEL, Report-To) unless a site
+# sends its own, and with them browsers report failed loads to Cloudflare's
+# address. NEL with max_age 0 tells the browser to keep no such policy.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+  NEL: {"max_age":0}
+  ! Report-To
 
 # A worker runs under the policy sent with its own script, and its install
 # stores the app's files with fetch, which connect-src 'none' would refuse.

@@ -38,7 +38,7 @@ entry in the client file.
 | Which report types get templates in release 1 | All six: paediatric initial assessment; NDIS progress or plan reassessment; school, NCCD or handwriting; NDIS functional capacity assessment (FCA); NDIA assistive technology or home modification form; Medicare item 82010 letter to the referring doctor. (The proposal was the first three.) |
 | What the app keeps after a report is signed | The client's facts and goals, for the next report, until the client is closed. |
 | AI in release 1 | None. Decide from 4 to 6 weeks of time logs. |
-| Where the code lives | github.com/Sandman-OC/ot-reports, public once its first private copy has been checked; renamed to the app's name at release. Each piece is reviewed and merged on the developer's computer, then `scripts/publish-github.sh` publishes main: it sets every commit to the GitHub account's no-reply address, scans for private details and client identifiers, and pushes without force. GitHub Actions runs the type check, unit tests and journeys on each push; the local gate decides each merge. |
+| Where the code lives | github.com/Sandman-OC/quietpen (first published as ot-reports), public once its first private copy was checked; renamed to the app's name at release. Each piece is reviewed and merged on the developer's computer, then `scripts/publish-github.sh` publishes main: it sets every commit to the GitHub account's no-reply address, scans for private details and client identifiers, and pushes without force. GitHub Actions runs the type check, unit tests and journeys on each push; the local gate decides each merge. |
 | Careful review | Pieces 1 (this setup), 2 (encrypted store) and 8 (AI, if ever built) each get an independent review before they merge. |
 
 Report-type notes from the research: writing times come from fee schedules
@@ -69,7 +69,8 @@ modification forms are the least templated: 16-18 page NDIA forms.
   record system carries the legal retention duty: until the later of age 25
   or 7 years after the last service (from secondary sources; the Act's current
   text was not checked).
-- The app's name is chosen at release; "OT reports" is a working name.
+- The app is named Quietpen, chosen at release from three names. "OT reports"
+  was its working name and stays the id of its store and backup format.
 
 ## Stack
 
@@ -228,6 +229,12 @@ Pieces whose needs are met run at the same time.
    sheet for the practice; the version with an Update button; a final
    made-up-client run in Chromium and WebKit, and the network test against
    the live address.
+   As built: named Quietpen and hosted at quietpen.pages.dev by uploading the
+   build with Wrangler; `_headers` also turns off Cloudflare's Network Error
+   Logging. The privacy check, install guide and facts sheet are pages of the
+   app. `e2e/release.spec.ts` writes, signs and saves every report type for
+   the made-up client, and `e2e/live.spec.ts` checks the headers and the
+   network silence; both run against the live address with `LIVE_URL`.
 8. **AI drafting** (not built: release 1 has no AI). Would be built only if
    the time logs justify it: Chrome's built-in on-device model drafting
    background and observation paragraphs only, off by default, with each

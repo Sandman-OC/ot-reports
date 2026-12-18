@@ -978,21 +978,21 @@ nav.pages button.toggle {
   font-weight: 600;
 }
 
-.guide .checks {
+.guide .exit-list {
   padding-left: 1.4rem;
 }
 
-.guide .checks > li {
+.guide .exit-list > li {
   border-top: 1px solid var(--line);
   padding: 0.75rem 0;
 }
 
-.guide .checks > li.done h3::after {
+.guide .exit-list > li.done h3::after {
   content: ' ✓';
   color: var(--accent);
 }
 
-.guide .checks h3 {
+.guide .exit-list h3 {
   margin: 0 0 0.25rem;
 }
 
@@ -1071,4 +1071,13 @@ nav.pages button.toggle {
     grid-template-columns: 1fr;
     gap: 0.1rem;
   }
+}
+
+.guide mark {
+  background: var(--tag);
+  color: inherit;
+}
+
+.guide .exit-list > li:first-child {
+  border-top: none;
 }

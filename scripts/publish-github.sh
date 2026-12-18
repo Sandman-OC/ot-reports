@@ -33,7 +33,7 @@
 # guards against that.
 #
 # Settings, all optional:
-#   PUBLISH_REPO   GitHub owner/name to push to   (default Sandman-OC/ot-reports)
+#   PUBLISH_REPO   GitHub owner/name to push to   (default Sandman-OC/quietpen)
 #   PUBLISH_NAME   name on every commit           (default Sandman-OC)
 #   PUBLISH_EMAIL  email on every commit          (default that account's no-reply
 #                  address, id+login@users.noreply.github.com, as GitHub's
@@ -48,7 +48,7 @@
 #                  missing file is an error, an empty one is allowed)
 set -euo pipefail
 
-repo=${PUBLISH_REPO:-Sandman-OC/ot-reports}
+repo=${PUBLISH_REPO:-Sandman-OC/quietpen}
 name=${PUBLISH_NAME:-Sandman-OC}
 email=${PUBLISH_EMAIL:-317534032+Sandman-OC@users.noreply.github.com}
 url=${PUBLISH_URL:-https://github.com/$repo.git}

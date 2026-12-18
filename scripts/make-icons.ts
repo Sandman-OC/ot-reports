@@ -1,6 +1,5 @@
-// Renders the placeholder app icon - a page of report lines with a closed
-// padlock - into the PNG icons the manifest and iPadOS ask for. The real
-// icon comes with the app's name at release.
+// Renders the app icon - a page of report lines with a closed
+// padlock - into the PNG icons the manifest and iPadOS ask for.
 // Run with: npm run icons (needs Playwright's Chromium installed).
 import { chromium } from '@playwright/test';
 import { join } from 'node:path';

@@ -329,7 +329,7 @@ function Backup({ vault, clients, reload, onRestored }: { vault: Vault; clients:
       const clientId = scope === 'everything' ? null : scope;
       const text = await vault.exportBackup(passphrase, clientId);
       // The file name carries no client name: it may sit in a downloads folder or a synced drive.
-      saveFile(`ot-reports-${clientId ? 'client-' : ''}backup-${localDate()}.otbackup`, text);
+      saveFile(`quietpen-${clientId ? 'client-' : ''}backup-${localDate()}.otbackup`, text);
       setPassphrase('');
       setConfirm('');
       setSaved(`Saved a backup of ${clientId ? 'one client' : 'everything'}. It opens with the backup passphrase you chose or with this store's printed recovery key: keep both somewhere apart from the file.`);

@@ -116,7 +116,7 @@ test('baseline, recorded minutes and a correction give the medians, and the CSV 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save the log as CSV' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^ot-reports-time-log-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(file.suggestedFilename()).toMatch(/^quietpen-time-log-\d{4}-\d{2}-\d{2}\.csv$/);
   const csvPath = test.info().outputPath('time-log.csv');
   await file.saveAs(csvPath);
   const csv = readFileSync(csvPath, 'utf8');

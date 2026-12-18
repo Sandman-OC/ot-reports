@@ -106,7 +106,7 @@ export async function saveBackup(page: Page, scope: string, passphrase: string):
   const download = page.waitForEvent('download');
   await form.getByRole('button', { name: 'Save backup file' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^ot-reports-(client-)?backup-\d{4}-\d{2}-\d{2}\.otbackup$/);
+  expect(file.suggestedFilename()).toMatch(/^quietpen-(client-)?backup-\d{4}-\d{2}-\d{2}\.otbackup$/);
   const path = test.info().outputPath(`${Date.now()}-${file.suggestedFilename()}`);
   await file.saveAs(path);
   return path;

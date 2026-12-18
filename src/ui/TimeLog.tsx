@@ -83,7 +83,7 @@ export function TimeLog({ vault, entries, reload }: { vault: Vault; entries: Pla
         writing time once practised, slower for the first few weeks. It is the research's inference, not a measurement; your own log is the
         measurement. Times are medians, so one unusually long report moves them little; with under 5 reports on a side they can still move a lot.
       </p>
-      <button type="button" className="secondary" disabled={entries.length === 0} onClick={() => saveFile(`ot-reports-time-log-${localDate()}.csv`, toCsv(entries.map((e) => e.value)), 'text/csv')}>
+      <button type="button" className="secondary" disabled={entries.length === 0} onClick={() => saveFile(`quietpen-time-log-${localDate()}.csv`, toCsv(entries.map((e) => e.value)), 'text/csv')}>
         Save the log as CSV
       </button>
 

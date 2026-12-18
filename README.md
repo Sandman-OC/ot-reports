@@ -1,13 +1,16 @@
-# OT reports (working name)
+# Quietpen
 
 An installable web app that saves occupational therapists (OTs) time writing
 reports. The OT enters a client's facts once and templates fill each report;
 the OT writes every clinical judgement. Client and practice information stays
 on the OT's computer: the app sends nothing over the internet.
 
-> **Not yet for real client information.** The app is being built in pieces
-> and is unfinished. Every client in it, its tests and these pictures is
-> made up.
+It runs at <https://quietpen.pages.dev>; the app's Install page says how to
+install it on a Windows computer, a Mac or an iPad.
+
+> **Before real client information:** an OT checks the wording of the report
+> templates, and the practice approves the app with its privacy facts sheet.
+> Every client in the app's tests and these pictures is made up.
 
 ## About the project
 
@@ -48,9 +51,11 @@ OT's computer:
 
 ### Screens
 
-All three pictures come from the built app with made-up details.
+All four pictures come from the built app with made-up details.
 
 ![First run: the OT sets a passphrase of 12 characters or more, rated by a strength meter, to create the encrypted store](docs/pictures/setup.png)
+
+![The privacy check: each way client details could leave through the browser or the computer, with the steps for this device and a tick for each](docs/pictures/privacy-check.png)
 
 ![A made-up client's intake facts: each fact with its source, date, setting and NDIS domain tags, entered from the keyboard](docs/pictures/client.png)
 
@@ -96,7 +101,7 @@ The build is eight pieces; the plan is in [docs/PLAN.md](docs/PLAN.md).
 | 4. Time log | Built |
 | 5. Report engine and exports | Built |
 | 6. The six report templates | Built; wording not yet checked by an OT |
-| 7. Release: name, hosting and install guide | Not started |
+| 7. Release: name, hosting, install guide and privacy pages | Built |
 | 8. AI drafting | Not in release 1 |
 
 
@@ -310,7 +315,54 @@ Code in `src/report/`, screens in `src/ui/Reports.tsx` and
 
 A new version is stored in the background when the OT opens the app online,
 and is used only after they press Update. Code that will see client records
-never changes without the OT choosing it.
+never changes without the OT choosing it. The app shows its release number
+(`src/release.ts`, kept equal to `package.json`'s version) beside the build's
+hash, and says when no new version is waiting.
+
+## Privacy check, install guide and privacy facts
+
+Code in `src/ui/Guides.tsx`. These pages show no client details, so they open
+from the page buttons under the app's name whether the store is locked or
+not; an open client file or draft keeps its place while one is read.
+
+- **Privacy check:** the ways client details can leave without the app
+  sending them, one check each: enhanced or cloud spell check (Chrome, Edge),
+  a browser profile with no writing or grammar extensions, dictation that
+  does not run on the device, exports and backups saved outside storage the
+  practice approves (synced Desktop, Documents and Downloads folders),
+  screen capture (Windows Recall, Click to Do, screen sharing) and system
+  writing tools (Apple Intelligence's ChatGPT extension, Copilot). Steps for
+  the device and browser the page detects come first. Ticks are not saved.
+- **Install:** Chrome or Edge on Windows, Safari, Chrome or Edge on a Mac,
+  and Safari on an iPad, where the Home Screen app keeps records apart from
+  Safari's tabs; then the first-run steps.
+- **Privacy facts:** a sheet for the practice that prints on one A4 page:
+  what is stored and where, the encryption, that nothing is sent, no AI, how
+  information leaves, how to delete, retention and updates.
+- The page sets `writingsuggestions="false"`, asking browsers not to offer
+  their own writing suggestions.
+
+## Hosting
+
+Cloudflare Pages project `quietpen`, free, at <https://quietpen.pages.dev>.
+Cloudflare builds nothing: the built `dist/` folder is uploaded from the
+developer's computer after a merge to main.
+
+```sh
+npm run build
+npx wrangler@4.175.0 pages deploy dist --project-name quietpen --branch main
+LIVE_URL=https://quietpen.pages.dev npx playwright test e2e/live.spec.ts e2e/release.spec.ts
+```
+
+The last line checks the live address: the headers from `_headers` on the
+page, the service worker and the built files, the deployed `sw.js` equal to
+the local build's, nothing requested while the app is used, and every report
+type written, signed and saved there. Wrangler releases after 4.175 send new
+projects to Cloudflare Workers rather than Pages, so the version is pinned.
+
+Cloudflare adds Network Error Logging headers to a site that sends none,
+which would have browsers report failed loads to Cloudflare. `_headers` sends
+`NEL: {"max_age":0}` and removes `Report-To`, so browsers keep no such policy.
 
 ## Working on it
 
@@ -372,6 +424,7 @@ force. The header of the script lists its settings.
 | `test/client.test.ts` | Age in years;months, the 17-tool catalogue and its age warning, splitting a pasted list, COPM change, the GAS T-score, consent register notices, score typing checks, and made-up clients as client files |
 | `test/report.test.ts` | Placeholders and phrase sentences filled from the file, score sentences the same whatever the value, sentence splitting, filling again keeping edits, every check before sign-off, sign-off locking a version, file names, and the DOCX and rich-text exports |
 | `test/templates.test.ts` | Every built-in template's placeholders resolve for the made-up sample client; changing every score changes only the scores (no score-to-recommendation rule); the NDIA progress headings; the NCCD evidence statement; a description for each of the 17 tools; the publisher's label quoted as typed; the receiver wording; identity-first wording; older templates fall back to the default phrases |
+| `test/release.test.ts` | The release number shown is the package version, and the device and browser are read from real browser descriptions, an iPad included |
 | `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
 | `test/newest.test.ts` | Of reloads that overlap, only the newest started reaches the page: an older one's list or error never replaces it, and a reload overtaken by a newer one finishes only once that one is shown |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
@@ -380,4 +433,7 @@ force. The header of the script lists its settings.
 | `e2e/client-file.spec.ts` | An OT fills in a client file from the keyboard (profile, consent, typed and pasted facts tagged by key, an observation, scores with the age warning, COPM change, GAS T-score); nothing typed is readable in the raw store, nothing is requested, and it all opens after a lock |
 | `e2e/report.spec.ts` | An OT makes and changes a template, fills a report from a made-up client's file, edits a sentence and sees it marked, writes their sections, clears the checks, signs, saves a DOCX with the letterhead, prints to PDF, copies rich text; the minutes reach the time log, nothing is readable in the raw store and nothing is requested |
 | `e2e/templates.spec.ts` | An OT makes a template from the built-in NDIS progress template and fills it from the made-up sample client: the NDIA headings, tool descriptions and receiver wording appear, and only the OT's own sections stop sign-off |
+| `e2e/guides.spec.ts` | The privacy check lists the six hidden exits with the detected device's steps first, the install guide shows the app's address, the facts sheet prints on one A4 page, the version is shown, the pages open while locked, and reading them asks for nothing |
+| `e2e/release.spec.ts` | With the made-up sample client, a report of each of the six types is written, signed and saved as DOCX from its built-in template, requesting nothing but the app's own files; runs against the live address too with `LIVE_URL` |
+| `e2e/live.spec.ts` | Only with `LIVE_URL`: the live address sends the headers in `_headers` and no error-reporting headers, serves this build, and the app there requests nothing while used and refuses connections |
 | `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, two quick saves both listed when the first one's reload finishes last, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |

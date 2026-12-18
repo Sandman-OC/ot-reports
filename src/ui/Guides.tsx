@@ -234,7 +234,7 @@ export function PrivacyCheck() {
       <p role="status" data-testid="check-count">
         {done.size} of {EXITS.length} checked. Ticks are not saved.
       </p>
-      <ol className="checks">
+      <ol className="exit-list">
         {EXITS.map((exit) => {
           const steps = all ? exit.steps : exit.steps.filter((s) => matches(s, device, browser));
           return (
@@ -329,7 +329,7 @@ export function InstallGuide() {
         <ol>
           <li>Go through the privacy check.</li>
           <li>Set a passphrase of 12 characters or more. Print the recovery key and keep it where your practice keeps confidential papers.</li>
-          <li>Try it with the made-up client (Make up a client) before any real client.</li>
+          <li>Try it with a made-up client (Make a made-up client) before any real client.</li>
           <li>Get your practice's approval, with the privacy facts sheet, before entering real client details.</li>
           <li>Save a backup each week to storage your practice approves. To move to another device, restore that backup there.</li>
         </ol>
@@ -377,7 +377,7 @@ export function PrivacyFacts() {
         </dd>
         <dt>Nothing is sent</dt>
         <dd>
-          The app sends nothing over the internet: no analytics, error reports, accounts or fonts. A Content-Security-Policy with <code>connect-src 'none'</code> makes the browser
+          The app sends nothing over the internet: no analytics, error reports, accounts or fonts, and the website's own error reporting to its host is turned off. A Content-Security-Policy with <code>connect-src 'none'</code> makes the browser
           refuse any connection from the page, and an automated test in Chromium and WebKit fails any version that requests anything while in use. Once installed it works offline.
         </dd>
         <dt>No AI</dt>

@@ -22,6 +22,9 @@ test('the live address sends the headers in _headers for the page, the service w
     expect(response.status(), path).toBe(200);
     const got = response.headers();
     for (const [name, value] of headersFor(rules, path)) expect(got[name], `${name} on ${path}`).toBe(value);
+    // The host's own error reporting is turned off: no Report-To, and NEL as _headers sets it.
+    expect(got['report-to'], `report-to on ${path}`).toBeUndefined();
+    expect(got['nel'], `nel on ${path}`).toBe('{"max_age":0}');
   }
   // The deployed page is this build's page.
   expect(await (await request.get('/sw.js')).text()).toBe(readFileSync(join(DIST, 'sw.js'), 'utf8'));

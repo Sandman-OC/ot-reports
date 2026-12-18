@@ -12,7 +12,7 @@ test('after one visit the app opens with the network off, with its saved records
   await expect(page.getByRole('article')).toHaveCount(1);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'OT reports' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quietpen' })).toBeVisible();
   await expect(page.getByTestId('offline-status')).toContainText('Works offline');
   await unlock(page);
   await expect(page.getByRole('article')).toHaveCount(1);

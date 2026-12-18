@@ -1,6 +1,6 @@
 {
-  "name": "OT reports",
-  "short_name": "OT reports",
+  "name": "Quietpen",
+  "short_name": "Quietpen",
   "description": "Report writing for occupational therapists. Client details stay on this computer.",
   "start_url": "/",
   "scope": "/",
