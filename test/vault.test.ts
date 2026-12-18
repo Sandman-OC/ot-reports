@@ -187,7 +187,7 @@ test('a wrong backup passphrase, or a changed backup file, restores nothing', as
   await assert.rejects(vault.restoreBackup('{"hello":1}', 'backup passphrase 2026'), /not a backup from this app/);
 });
 
-// The captain's ruling on the review: the printed recovery key also opens every backup, for when the backup passphrase is lost.
+// Decided in review: the printed recovery key also opens every backup, for when the backup passphrase is lost.
 test("the store's printed recovery key opens its backups in a new store; another store's key does not", async () => {
   const { vault, recoveryKey } = await storeWithTwoClients();
   const file = await vault.exportBackup('backup passphrase 2026', null, 5_000);
