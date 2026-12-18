@@ -204,6 +204,10 @@ test('the app locks itself after the chosen idle time and clears the page', asyn
   await expect(idle).toHaveValue('2');
   for (const [value, valid] of [['61', false], ['1', false], ['60', true]] as const) {
     await idle.fill(value);
+    // Validity says nothing until the field holds what was typed. In WebKit the
+    // check once read 61 as accepted, which only a field still holding another
+    // value can do; this names that value, and waits out a field that settles.
+    await expect(idle).toHaveValue(value);
     expect(await idle.evaluate((i: HTMLInputElement) => i.checkValidity()), value).toBe(valid);
   }
 });
