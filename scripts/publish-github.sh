@@ -25,10 +25,12 @@
 #     identifier (an NDIS participant number, a Medicare card number, a mobile
 #     number or an AHPRA registration), or a pattern from the deny file below.
 #
-# The app's tests and demos use made-up clients only, and those carry none of
-# these identifiers, so any hit means real client or practice details reached
-# the history. The scan cannot recognise a real person's name; only the
-# made-up-client rule guards against that.
+# The app's tests and demos use made-up clients only, and their made-up
+# identifiers must not take these shapes, so a hit is either real client or
+# practice details or a made-up value that looks real; both stop the publish,
+# and as every publish scans the whole history, either must be removed from it.
+# The scan cannot recognise a real person's name; only the made-up-client rule
+# guards against that.
 #
 # Settings, all optional:
 #   PUBLISH_REPO   GitHub owner/name to push to   (default Sandman-OC/ot-reports)
@@ -121,10 +123,11 @@ patterns=$work/.patterns
   echo '(^|[^0-9])43[0-9] ?[0-9]{3} ?[0-9]{3}([^0-9]|$)'
   # Australian mobile numbers, 04 or +61 4 then eight digits, spaced or not.
   echo '(^|[^0-9+])(\+61 ?4|04)[0-9]{2}[ -]?[0-9]{3}[ -]?[0-9]{3}([^0-9]|$)'
-  # AHPRA registrations: a profession's three letters, then 000 and seven digits
-  # of which the first is not 0. The made-up registration in the tests is all
-  # zeros but its last digit, so the narrower form leaves it alone.
-  echo '(^|[^A-Za-z0-9])(ATS|CHI|CMR|DEN|MED|MRP|NMW|OCC|OPT|OST|PAR|PHA|PHY|POD|PSY)000[1-9][0-9]{6}([^0-9]|$)'
+  # AHPRA registrations: a profession's three letters, then ten digits starting
+  # 000. Registrations below 0001000000 are real too, so only numbers with five
+  # or more leading zeros are left alone: the made-up registration in the tests
+  # is all zeros but its last digit.
+  echo '(^|[^A-Za-z0-9])(ATS|CHI|CMR|DEN|MED|MRP|NMW|OCC|OPT|OST|PAR|PHA|PHY|POD|PSY)000([1-9][0-9]{6}|0[1-9][0-9]{5}|00[1-9][0-9]{4})([^0-9]|$)'
   for e in "${local_emails[@]}"; do printf '%s\n' "$e" | sed 's/[][\.*^$+?(){}|]/\\&/g'; done
   grep -vE '^[[:space:]]*(#|$)' "$deny" || true
 } >"$patterns"
@@ -160,7 +163,10 @@ medicare_shape='(^|[^0-9])[2-6][0-9]{3} ?[0-9]{5} ?[0-9]([^0-9]|$)'
 medicare_check() {
   awk 'BEGIN { FS = "\0" }
     {
-      n = $NF; gsub(/[^0-9]/, "", n)
+      # In a binary file the match may begin or end with a NUL, which splits it
+      # across fields: join every field after the file name.
+      n = ""; for (f = (NF > 1 ? 2 : 1); f <= NF; f++) n = n $f
+      gsub(/[^0-9]/, "", n)
       if (length(n) != 10) next
       split("1 3 7 9 1 3 7 9", w, " "); sum = 0
       for (i = 1; i <= 8; i++) sum += substr(n, i, 1) * w[i]
@@ -172,7 +178,9 @@ for (( i = 0; i < ${#revs[@]}; i += 200 )); do
   rc=0
   # git grep's NUL after each file name reaches awk through the pipe; bash would
   # drop it from a variable. pipefail gives git grep's status, not awk's.
-  batch=$(git -C "$work" grep -o -E --null "$medicare_shape" "${revs[@]:i:200}" -- | medicare_check) || rc=$?
+  # --text, or git grep names a binary file without its matches and the check
+  # below has no number to test.
+  batch=$(git -C "$work" grep -a -o -E --null "$medicare_shape" "${revs[@]:i:200}" -- | medicare_check) || rc=$?
   (( rc <= 1 )) || fail "the Medicare number search failed"
   medicare+=$batch$'\n'
 done
