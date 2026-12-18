@@ -5,7 +5,7 @@
 // readable in the raw store and no request leaving the page. The client is
 // made up.
 import type { Page } from '@playwright/test';
-import { builtPaths, evidence, expect, openInstalled, setUpStore, test, unlock } from './site.ts';
+import { builtPaths, evidence, expect, expectNoneOf, openInstalled, rawStore, setUpStore, test, unlock } from './site.ts';
 
 const CLIENT = { given: 'Rowan', family: 'Placeholm', dob: '2014-03-09' };
 
@@ -23,35 +23,6 @@ const TYPED = [
   'Tie shoelaces before school',
   'Ties with one loop and a reminder',
 ];
-
-async function rawStore(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('ot-reports');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    const out: string[] = [];
-    const walk = (v: unknown): void => {
-      if (v instanceof Uint8Array || v instanceof ArrayBuffer) {
-        const bytes = v instanceof ArrayBuffer ? new Uint8Array(v) : v;
-        out.push(new TextDecoder().decode(bytes), String.fromCharCode(...bytes));
-      } else if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) (out.push(k), walk(x));
-      else out.push(String(v));
-    };
-    for (const name of Array.from(db.objectStoreNames)) {
-      const store = db.transaction(name).objectStore(name);
-      const values = await new Promise<unknown[]>((resolve) => {
-        const r = store.getAll();
-        r.onsuccess = () => resolve(r.result);
-      });
-      walk(values);
-    }
-    db.close();
-    return out.join('\n');
-  });
-}
 
 const status = (page: Page) => page.getByTestId('save-status');
 
@@ -242,8 +213,7 @@ test('an OT fills in a client file from the keyboard, and it all opens again aft
   await evidence(page, 'client-file');
 
   // Nothing typed is readable in the raw store, and the page asked for nothing after loading.
-  const raw = await rawStore(page);
-  for (const s of TYPED) expect(raw.includes(s), `the raw store holds "${s}"`).toBe(false);
+  expectNoneOf(await rawStore(page), TYPED, 'the raw store');
   const allowed = builtPaths();
   expect(site.seen.slice(loaded).filter((p) => !allowed.has(p))).toEqual([]);
 
