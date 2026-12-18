@@ -333,6 +333,12 @@ network code check over the source and the build, and runs every journey in
 Chromium and WebKit. Set `E2E_EVIDENCE_DIR` to a folder to save screenshots
 of the journeys there.
 
+A failed journey keeps a Playwright trace in `test-results/` (or in
+`E2E_OUTPUT_DIR` when set): the page before and after each step, the console
+and the requests. Open it with `npx playwright show-trace <path to trace.zip>`.
+Journeys that pass keep nothing. Traces hold whatever the journey showed,
+which is made-up data only.
+
 ## Publishing to GitHub
 
 Work is reviewed and merged on the developer's computer; GitHub gets a copy

@@ -13,6 +13,10 @@ export default defineConfig({
   use: {
     locale: 'en-AU',
     timezoneId: 'Australia/Sydney',
+    // Some failures happen once in many runs and will not repeat on demand, so
+    // a failed journey keeps its trace (page snapshots before and after each
+    // step) in outputDir; passing journeys keep nothing.
+    trace: 'retain-on-failure',
   },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
