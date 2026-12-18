@@ -925,9 +925,15 @@ function CopmRating({ onAdd }: { onAdd: (r: { date: string; performance: number;
         setSatisfaction('');
       }}
     >
-      <input type="date" aria-label="Rating date" value={date} onChange={(e) => setDate(e.target.value)} required />
-      <input type="number" aria-label="Performance (1 to 10)" min={1} max={10} step={1} value={performance} onChange={(e) => setPerformance(e.target.value)} required />
-      <input type="number" aria-label="Satisfaction (1 to 10)" min={1} max={10} step={1} value={satisfaction} onChange={(e) => setSatisfaction(e.target.value)} required />
+      <label>
+        Rating date <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+      </label>
+      <label>
+        Performance (1 to 10) <input type="number" min={1} max={10} step={1} value={performance} onChange={(e) => setPerformance(e.target.value)} required />
+      </label>
+      <label>
+        Satisfaction (1 to 10) <input type="number" min={1} max={10} step={1} value={satisfaction} onChange={(e) => setSatisfaction(e.target.value)} required />
+      </label>
       <button type="submit" className="secondary">
         Add rating
       </button>
@@ -1040,6 +1046,7 @@ function Gas({ file, save }: { file: ClientFile; save: Save }) {
 function GasRating({ onAdd }: { onAdd: (r: { date: string; level: GasLevel }) => Promise<void> }) {
   const [date, setDate] = useState(localDate());
   const [level, setLevel] = useState('');
+  const levelId = useId();
   return (
     <form
       className="inline-form"
@@ -1050,8 +1057,11 @@ function GasRating({ onAdd }: { onAdd: (r: { date: string; level: GasLevel }) =>
         setLevel('');
       }}
     >
-      <input type="date" aria-label="Rating date" value={date} onChange={(e) => setDate(e.target.value)} required />
-      <select aria-label="Level reached" value={level} onChange={(e) => setLevel(e.target.value)} required>
+      <label>
+        Rating date <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+      </label>
+      <label htmlFor={levelId}>Level reached</label>
+      <select id={levelId} value={level} onChange={(e) => setLevel(e.target.value)} required>
         <option value="">Level</option>
         {[...GAS_LEVELS].reverse().map((l) => (
           <option key={l} value={l}>
