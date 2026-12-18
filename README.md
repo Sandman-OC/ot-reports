@@ -59,8 +59,10 @@ All three pictures come from the built app with made-up details.
 ### Stack
 
 TypeScript, React 19 and Vite 8, as an installable offline web app with a
-service worker. IndexedDB for storage and WebCrypto for encryption, with no
-other runtime packages so far. Node's test runner for logic and Playwright
+service worker. IndexedDB for storage and WebCrypto for encryption. The
+only other runtime package is docx 9.17.0 (MIT) for Word files, with its two
+small dependencies, fflate and nanoid; it loads only when the OT saves a Word
+file. Node's test runner for logic and Playwright
 for journeys. The same stack as
 [Letterway](https://github.com/Sandman-OC/letterway), a handwriting tracing
 app for children and their OT.
@@ -70,11 +72,13 @@ app for children and their OT.
 - Unit tests (Node's test runner) cover the encryption, backups, the
   passphrase rules, the host's headers, the network code check, the demo
   clients, the time log's sums and the client file's ages, tool ranges,
-  pasted lists, COPM change and GAS T-score.
+  pasted lists, COPM change and GAS T-score, and the report engine's
+  filling, checks, sign-off, file names and exports.
 - Browser journeys (Playwright, in Chromium and WebKit, against the built
   app) cover the network lock, offline use and updates, the encrypted store
-  from first run to tamper reports and restores, the time log, and filling
-  in a client file from the keyboard.
+  from first run to tamper reports and restores, the time log, filling
+  in a client file from the keyboard, and making a template and writing,
+  signing and exporting a report.
 - `npm run test:e2e` builds the app, runs the network code check and every
   journey; it gates each change. GitHub Actions runs the type check, unit
   tests and journeys on each push to main.
@@ -89,7 +93,7 @@ The build is eight pieces; the plan is in [docs/PLAN.md](docs/PLAN.md).
 | 2. Encrypted store, lock and backup | Built |
 | 3. Client file: profile, consent, facts, scores and goals | Built |
 | 4. Time log | Built |
-| 5. Report engine and exports | Not started |
+| 5. Report engine and exports | Built |
 | 6. The six report templates | Not started |
 | 7. Release: name, hosting and install guide | Not started |
 | 8. AI drafting | Not in release 1 |
@@ -224,6 +228,56 @@ Code in `src/client/` and `src/ui/ClientFile.tsx`.
 - Client fields turn off the browser's form autofill, which would otherwise
   keep typed names in the browser profile outside the encrypted store.
 
+## Reports and templates
+
+Code in `src/report/`, screens in `src/ui/Reports.tsx` and
+`src/ui/Templates.tsx`.
+
+- A template is a name, a report type, a receiver, a letterhead and a list of
+  sections. A section is fixed text with `{placeholders}` filled from the
+  client file; sentences written from client-file entries through the phrase
+  bank; a table of scores or goals; or a section the OT writes, shown empty
+  beside the client-file entries relevant to it, each with a box to tick once
+  used.
+- Templates are records of kind `template` in the encrypted store. The app's
+  code holds only a starter template and the default phrase bank, both in
+  the project's own words; the OT's templates, letterhead and wording never
+  enter the code.
+- The phrase bank has one pattern per kind of entry. A score sentence's
+  pattern is chosen by which kind of score was typed (standard, scaled, T,
+  percentile or the publisher's label), never by its value, and no pattern
+  turns a score into a recommendation, a diagnosis or support hours.
+- The template editor renames, reorders, adds and removes sections, edits
+  fixed text and section settings, and sets the letterhead lines and whether
+  the logo from Settings shows.
+- A report is one record of kind `report` under its client's id, so it is
+  deleted and backed up with the client. It keeps a copy of its template.
+  Every sentence can be edited; an edited one is highlighted and marked
+  Edited, with Undo edit. "Fill again from the client file" brings in new
+  entries and keeps the OT's edits and writing.
+- Checks before sign-off: every number and test name in the text traces to
+  an entry in the client file; unused entries are listed; no OT-written
+  section is empty; consent to send to the receiver is recorded with its
+  date; ages and dates agree with the client's date of birth, the file's
+  dates and the report date; the identity-language preference is followed
+  (for autism, disability, dyspraxia and dyslexia); every placeholder had a
+  value; and family summary sentences over 25 words are flagged. A number,
+  test name, age or date the OT means (a number of sessions, a review date)
+  can be confirmed as theirs; the rest need the text or the client file
+  changed. Unused entries and long sentences do not stop sign-off.
+- Signing adds the OT's name, qualification, registration number and the
+  day, and locks that version. A change after that starts a new version; the
+  signed ones stay as they were.
+- Exports, of a signed version only: DOCX with the letterhead and logo in the
+  page header; PDF through the browser's print, where a print stylesheet
+  prints the report alone; and a rich-text copy (HTML with a plain-text twin,
+  without the letterhead) for pasting into practice software. File names
+  default to the client's initials, the report type and the date, such as
+  `RP-paediatric-initial-assessment-2026-12-18`, and the print window offers
+  the same name for the PDF.
+- Each report starts a time log entry, and its active writing minutes go to
+  it while the OT edits the draft.
+
 ## Updates
 
 A new version is stored in the background when the OT opens the app online,
@@ -281,9 +335,11 @@ force. The header of the script lists its settings.
 | `test/vault.test.ts` | Wrong passphrase, recovery key, passphrase change, a fresh IV per write, tamper detection, and backup and restore |
 | `test/timelog.test.ts` | Pauses over 2 minutes left out of writing time, the OT's correction kept and undone, baseline entries checked, medians and counts per report type, and the CSV's exact columns |
 | `test/client.test.ts` | Age in years;months, the 17-tool catalogue and its age warning, splitting a pasted list, COPM change, the GAS T-score, consent register notices, score typing checks, and made-up clients as client files |
+| `test/report.test.ts` | Placeholders and phrase sentences filled from the file, score sentences the same whatever the value, sentence splitting, filling again keeping edits, every check before sign-off, sign-off locking a version, file names, and the DOCX and rich-text exports |
 | `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
 | `e2e/update.spec.ts` | The app opens offline, and a new version waits for the Update press |
 | `e2e/timelog.spec.ts` | Baseline entry, recorded minutes from a restored backup, a correction, the medians, the CSV with no client details, the log encrypted at rest and kept across a lock |
 | `e2e/client-file.spec.ts` | An OT fills in a client file from the keyboard (profile, consent, typed and pasted facts tagged by key, an observation, scores with the age warning, COPM change, GAS T-score); nothing typed is readable in the raw store, nothing is requested, and it all opens after a lock |
+| `e2e/report.spec.ts` | An OT makes and changes a template, fills a report from a made-up client's file, edits a sentence and sees it marked, writes their sections, clears the checks, signs, saves a DOCX with the letterhead, prints to PDF, copies rich text; the minutes reach the time log, nothing is readable in the raw store and nothing is requested |
 | `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |

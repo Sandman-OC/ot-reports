@@ -1,4 +1,4 @@
-// The open store: clients and their files, the time log, backup and restore, and settings. All of
+// The open store: clients and their files, reports and templates, the time log, backup and restore, and settings. All of
 // it is state of this component, so locking (which unmounts it) leaves no
 // decrypted content in the page.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -11,6 +11,10 @@ import { BackupError, TamperedRecordError, WrongPassphraseError, type PlainRecor
 import { NewPassphrase, newPassphraseValid } from './Passphrase.tsx';
 import { localDate, saveFile } from './files.ts';
 import { TimeLog } from './TimeLog.tsx';
+import { Reports } from './Reports.tsx';
+import { Templates } from './Templates.tsx';
+import { REPORT_KIND, type Report } from '../report/report.ts';
+import { TEMPLATE_KIND, type Template } from '../report/template.ts';
 import { timeEntries, type TimeEntry } from '../timelog/timelog.ts';
 import {
   backupReminder,
@@ -40,6 +44,8 @@ interface Loaded {
   settings: Settings;
   logo: Logo | null;
   times: PlainRecord<TimeEntry>[];
+  templates: PlainRecord<Template>[];
+  reports: PlainRecord<Report>[];
   tampered: TamperedRecordError[];
   meta: KeyMeta;
 }
@@ -55,6 +61,8 @@ async function load(vault: Vault): Promise<Loaded> {
     settings: { ...EMPTY_SETTINGS, ...settings },
     logo: (records.find((r) => r.id === LOGO_ID)?.value as Logo | undefined) ?? null,
     times: timeEntries(records),
+    templates: (records.filter((r) => r.kind === TEMPLATE_KIND) as PlainRecord<Template>[]).sort((a, b) => a.value.name.localeCompare(b.value.name)),
+    reports: (records.filter((r) => r.kind === REPORT_KIND) as PlainRecord<Report>[]).sort((a, b) => b.value.date.localeCompare(a.value.date) || b.createdAt - a.createdAt),
     tampered,
     meta: await vault.meta(),
   };
@@ -102,6 +110,8 @@ export function Workspace({ vault, onIdleMinutes, onDeletedEverything }: { vault
       )}
       {/* A restore may replace an open file's record; starting the list again closes the file, so its form cannot save over the restored copy. */}
       <Clients key={`clients-${restores}`} vault={vault} clients={data.clients} reload={reload} />
+      <Reports key={`reports-${restores}`} vault={vault} clients={data.clients} reports={data.reports} templates={data.templates} settings={data.settings} logo={data.logo} reload={reload} />
+      <Templates key={`templates-${restores}`} vault={vault} templates={data.templates} settings={data.settings} reload={reload} />
       <TimeLog vault={vault} entries={data.times} reload={reload} />
       <Backup vault={vault} clients={data.clients} reload={reload} onRestored={() => setRestores((n) => n + 1)} />
       <SettingsPanel key={`settings-${restores}`} vault={vault} data={data} reload={reload} onDeletedEverything={onDeletedEverything} />
@@ -285,7 +295,7 @@ function describeRestore(s: RestoreSummary): string {
   const added = s.added.filter((r) => r.kind === 'client').map((r) => fullName(readClientFile(r.value)));
   const otherAdded = s.added.length - added.length;
   const parts = [added.length ? `Added ${added.length} client${added.length === 1 ? '' : 's'}: ${added.join(', ')}.` : 'Added no clients.'];
-  if (otherAdded) parts.push(`Added ${otherAdded} other record${otherAdded === 1 ? '' : 's'} (settings, time log entries or a client's details).`);
+  if (otherAdded) parts.push(`Added ${otherAdded} other record${otherAdded === 1 ? '' : 's'} (settings, time log entries, templates, or a client's reports and details).`);
   if (s.repaired.length) parts.push(`Replaced ${s.repaired.length} damaged record${s.repaired.length === 1 ? '' : 's'} with the backup's copy.`);
   if (s.updated.length) parts.push(`Replaced ${s.updated.length} record${s.updated.length === 1 ? '' : 's'} with the backup's newer copy.`);
   if (s.unchanged) parts.push(s.unchanged === 1 ? '1 record was already here and kept as it is.' : `${s.unchanged} records were already here and kept as they are.`);

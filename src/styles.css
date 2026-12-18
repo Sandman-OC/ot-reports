@@ -542,6 +542,56 @@ table.grid.entry td.num input {
   }
 }
 
+/* A signed report open on screen is the only thing printed: its print copy
+   sits outside the app (Reports.tsx puts it beside #root), so the app is
+   hidden whole and the copy shown. */
+.print-report {
+  display: none;
+}
+
+@media print {
+  body:has(.print-report) #root {
+    display: none !important;
+  }
+
+  body:has(.print-report) {
+    background: #fff;
+  }
+
+  .print-report {
+    display: block;
+    color: #000;
+    font-size: 11pt;
+    line-height: 1.4;
+  }
+
+  .print-report h1 {
+    font-size: 18pt;
+  }
+
+  .print-report h2 {
+    font-size: 13pt;
+    margin: 1.2em 0 0.4em;
+    break-after: avoid;
+  }
+
+  .print-report table {
+    break-inside: auto;
+  }
+
+  .print-report tr {
+    break-inside: avoid;
+  }
+
+  .print-report .table-scroll {
+    overflow: visible;
+  }
+}
+
+@page {
+  margin: 18mm 16mm;
+}
+
 .compare {
   border-collapse: collapse;
   width: 100%;
@@ -598,4 +648,285 @@ table.grid.entry td.num input {
 
 input.minutes {
   width: 5rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+button.small {
+  padding: 0.15rem 0.6rem;
+  margin-left: 0.5rem;
+}
+
+/* Templates */
+
+.template-list,
+.report-list {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+
+.template-list li,
+.report-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.template-list .row,
+.report-list .row {
+  margin-top: 0;
+}
+
+.section-list {
+  padding-left: 1.4rem;
+}
+
+.section-edit {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.section-edit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.section-edit-head .row {
+  margin-top: 0;
+}
+
+/* A fixed label column keeps every section's fields in line; max-content would size each section to its own longest label. */
+.section-edit .fields {
+  grid-template-columns: 10rem minmax(12rem, 36rem);
+}
+
+.section-edit .fields textarea,
+.section-edit .fields .checks,
+.section-edit .fields details,
+.section-edit .fields .span {
+  grid-column: 1 / -1;
+}
+
+.checks {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.checks legend {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.placeholders ul {
+  columns: 2;
+  font-size: 0.9rem;
+  margin: 0.4rem 0;
+}
+
+/* The report editor */
+
+.report-editor .report-tools {
+  align-items: center;
+}
+
+.report-body {
+  margin-top: 0.5rem;
+}
+
+.report-section {
+  border-top: 1px solid var(--line);
+  padding: 0.25rem 0 0.75rem;
+}
+
+.report-section h3 {
+  margin: 0.75rem 0 0.4rem;
+}
+
+.sentence {
+  border-radius: 3px;
+  cursor: text;
+}
+
+.sentence:hover,
+.sentence:focus {
+  outline: 1px dashed var(--accent);
+  outline-offset: 1px;
+}
+
+mark.sentence.edited {
+  background: var(--tag);
+  color: inherit;
+  padding: 0 0.15rem;
+}
+
+.edited-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-left: 0.3rem;
+  color: var(--muted);
+}
+
+button.link.undo {
+  font-size: 0.8rem;
+  padding: 0 0.25rem;
+}
+
+.sentence-input {
+  display: block;
+  margin: 0.25rem 0;
+}
+
+.ot-section {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+}
+
+@media (max-width: 45rem) {
+  .ot-section {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ot-section textarea.empty {
+  border-color: var(--danger);
+}
+
+.ot-section aside {
+  border-left: 3px solid var(--line);
+  padding-left: 0.75rem;
+}
+
+.ot-section aside h4 {
+  margin: 0 0 0.3rem;
+  font-size: 0.9rem;
+}
+
+.relevant {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.relevant li {
+  margin-bottom: 0.3rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.report-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.report-table th,
+.report-table td {
+  border: 1px solid var(--line);
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.checks-panel,
+.signoff,
+.exports {
+  border-top: 2px solid var(--accent);
+  margin-top: 1rem;
+}
+
+.problems {
+  padding-left: 1.1rem;
+}
+
+.problems li {
+  margin-bottom: 0.4rem;
+}
+
+.problems li.blocking::marker {
+  color: var(--danger);
+}
+
+.problems li.confirmed {
+  color: var(--muted);
+}
+
+.locked {
+  border-left: 3px solid var(--accent);
+  padding: 0.25rem 0 0.25rem 0.75rem;
+}
+
+.signed-report {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+}
+
+.signed-report h1 {
+  font-size: 1.3rem;
+}
+
+.signed-report h2 {
+  font-size: 1.05rem;
+  margin: 1rem 0 0.3rem;
+}
+
+.letterhead {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.letterhead p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.letterhead .letterhead-name {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.letterhead-logo {
+  max-height: 56px;
+}
+
+.subtitle {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.problems li.to-look::marker {
+  color: var(--muted);
 }

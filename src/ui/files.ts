@@ -7,7 +7,12 @@ export function localDate(d = new Date()): string {
 
 /** Hands the OT a file to save. Backups go to storage the practice approves; the app cannot see where. */
 export function saveFile(name: string, text: string, type = 'application/octet-stream') {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  saveBlob(name, new Blob([text], { type }));
+}
+
+/** Hands the OT a file to save from its bytes. */
+export function saveBlob(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

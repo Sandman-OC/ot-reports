@@ -195,6 +195,14 @@ Pieces whose needs are met run at the same time.
    preference applied, long sentences flagged in the family summary. Sign-off
    locks the version. Exports: DOCX with letterhead, PDF, rich-text copy. File
    names default to initials, report type and date.
+   As built: the app's code holds one starter template and the default
+   phrase bank in our own words; the OT copies the starter to make each
+   template. Exports are of signed versions only. A number, test name, age or
+   date the checks cannot trace can be confirmed by the OT as their own (a
+   number of sessions, a review date); an empty OT section, missing consent,
+   a placeholder the file cannot fill and identity language that does not
+   follow the preference cannot. The identity-language check knows autism,
+   disability, dyspraxia and dyslexia.
 6. **Templates** (needs 5). The six report types above, in the research's
    section order: identifying details and consent, a one-page family summary,
    referral, background, views by source, assessments and conditions,
