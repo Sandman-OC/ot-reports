@@ -1,15 +1,98 @@
 # OT reports (working name)
 
-An installable web app that saves occupational therapists time writing
+An installable web app that saves occupational therapists (OTs) time writing
 reports. The OT enters a client's facts once and templates fill each report;
 the OT writes every clinical judgement. Client and practice information stays
 on the OT's computer: the app sends nothing over the internet.
 
-The plan, the decisions made on it and the order of the build are in
-[docs/PLAN.md](docs/PLAN.md). Built so far: the app's shell (offline install,
-the network lock and its tests, made-up demo clients), the encrypted
-store with its lock and backups, and the time log. Until the client file arrives, the only
-clients the app saves are made-up ones.
+> **Not yet for real client information.** The app is being built in pieces
+> and is unfinished. Every client in it, its tests and these pictures is
+> made up.
+
+## About the project
+
+### What it does and for whom
+
+OTs spend a large share of their week writing reports: NDIS functional
+capacity assessments, progress reports, school and paediatric assessments,
+and letters to referring doctors. Much of each report repeats facts the OT
+already recorded. The app keeps those facts in one client file and fills
+fixed report templates from them, leaving interpretation, recommendations and
+support hours to the OT. Its first user writes paediatric reports in
+Victoria, Australia; it is built for OTs in general. The research behind it
+estimates 10-25% less writing time once practised, and the app's own time
+log measures that against each OT's baseline.
+
+### Privacy design
+
+OTs may not share client information, or their practice's business
+information, outside the practice, so the app is built to keep both on the
+OT's computer:
+
+- **No network.** A Content-Security-Policy with `connect-src 'none'`, sent
+  by the host and repeated in the page, stops the page connecting anywhere.
+  Only the service worker fetches, and only the app's own files. A code check
+  and a browser journey in Chromium and WebKit fail any change that sends
+  something.
+- **Encrypted at rest.** Every record is encrypted with AES-GCM under a
+  random data key, which is stored only wrapped by the OT's passphrase
+  (PBKDF2-SHA-256, 600,000 iterations) and by a printed recovery key.
+  The browser's storage holds ciphertext, record ids and timestamps only.
+- **Locks itself.** After 10 minutes idle, or on Lock now, the key is dropped
+  and every screen that showed client details is cleared.
+- **Data leaves only by the OT's hand:** an exported report, or an encrypted
+  backup file.
+- **Updates wait.** A new version runs only after the OT presses Update, so
+  code that sees client records never changes on its own.
+
+### Screens
+
+All three pictures come from the built app with made-up details.
+
+![First run: the OT sets a passphrase of 12 characters or more, rated by a strength meter, to create the encrypted store](docs/pictures/setup.png)
+
+![A made-up client in the encrypted store: profile, facts tagged by source, and COPM goals, marked as made up](docs/pictures/client.png)
+
+![The time log: minutes per report written the usual way, the medians per report type, and the research's estimate beside them](docs/pictures/time-log.png)
+
+### Stack
+
+TypeScript, React 19 and Vite 8, as an installable offline web app with a
+service worker. IndexedDB for storage and WebCrypto for encryption, with no
+other runtime packages so far. Node's test runner for logic and Playwright
+for journeys. The same stack as
+[Letterway](https://github.com/Sandman-OC/letterway), a handwriting tracing
+app for children and their OT.
+
+### How it is tested
+
+- Unit tests (Node's test runner) cover the encryption, backups, the
+  passphrase rules, the host's headers, the network code check, the demo
+  clients and the time log's sums.
+- Browser journeys (Playwright, in Chromium and WebKit, against the built
+  app) cover the network lock, offline use and updates, the encrypted store
+  from first run to tamper reports and restores, and the time log.
+- `npm run test:e2e` builds the app, runs the network code check and every
+  journey; it gates each change. GitHub Actions runs the type check, unit
+  tests and journeys on each push to main.
+
+### Build status
+
+The build is eight pieces; the plan is in [docs/PLAN.md](docs/PLAN.md).
+
+| Piece | Status |
+| --- | --- |
+| 1. App shell and network lock | Built |
+| 2. Encrypted store, lock and backup | Built |
+| 3. Client file: profile, consent, facts, scores and goals | In progress |
+| 4. Time log | Built |
+| 5. Report engine and exports | Not started |
+| 6. The six report templates | Not started |
+| 7. Release: name, hosting and install guide | Not started |
+| 8. AI drafting | Not in release 1 |
+
+Until the client file arrives, the only clients the app saves are made-up
+ones.
 
 ## Privacy rules for everyone working on the app
 
@@ -126,6 +209,26 @@ npm run icons        # redraw the placeholder icons into public/
 network code check over the source and the build, and runs every journey in
 Chromium and WebKit. Set `E2E_EVIDENCE_DIR` to a folder to save screenshots
 of the journeys there.
+
+## Publishing to GitHub
+
+Work is reviewed and merged on the developer's computer; GitHub gets a copy
+of main. After each merge, from Git Bash inside the repository:
+
+```sh
+scripts/publish-github.sh --dry-run   # rewrite and scan only
+scripts/publish-github.sh             # rewrite, scan, then push main
+```
+
+The script copies main into a throwaway repository, sets every commit's
+author and committer to the GitHub account's no-reply address, and checks
+that the files are unchanged. It then scans every commit and message for
+other identities, database, environment and key files, token shapes, the
+local authors' email addresses, Australian client identifiers (NDIS
+participant, Medicare card and mobile numbers, AHPRA registrations) and the
+private values in `.git/info/publish-deny`, a file kept only on the
+developer's computer. It pushes only if the scan is clean, and never with
+force. The header of the script lists its settings.
 
 ## Tests
 
