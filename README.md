@@ -72,8 +72,9 @@ app for children and their OT.
 - Unit tests (Node's test runner) cover the encryption, backups, the
   passphrase rules, the host's headers, the network code check, the demo
   clients, the time log's sums and the client file's ages, tool ranges,
-  pasted lists, COPM change and GAS T-score, and the report engine's
-  filling, checks, sign-off, file names and exports.
+  pasted lists, COPM change and GAS T-score, the report engine's filling,
+  checks, sign-off, file names and exports, and which of two overlapping
+  reloads of the open store reaches the page.
 - Browser journeys (Playwright, in Chromium and WebKit, against the built
   app) cover the network lock, offline use and updates, the encrypted store
   from first run to tamper reports and restores, the time log, filling
@@ -372,10 +373,11 @@ force. The header of the script lists its settings.
 | `test/report.test.ts` | Placeholders and phrase sentences filled from the file, score sentences the same whatever the value, sentence splitting, filling again keeping edits, every check before sign-off, sign-off locking a version, file names, and the DOCX and rich-text exports |
 | `test/templates.test.ts` | Every built-in template's placeholders resolve for the made-up sample client; changing every score changes only the scores (no score-to-recommendation rule); the NDIA progress headings; the NCCD evidence statement; a description for each of the 17 tools; the publisher's label quoted as typed; the receiver wording; identity-first wording; older templates fall back to the default phrases |
 | `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
+| `test/newest.test.ts` | Of reloads that overlap, only the newest started reaches the page: an older one's list or error never replaces it, and a reload overtaken by a newer one finishes only once that one is shown |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
 | `e2e/update.spec.ts` | The app opens offline, and a new version waits for the Update press |
 | `e2e/timelog.spec.ts` | Baseline entry, recorded minutes from a restored backup, a correction, the medians, the CSV with no client details, the log encrypted at rest and kept across a lock |
 | `e2e/client-file.spec.ts` | An OT fills in a client file from the keyboard (profile, consent, typed and pasted facts tagged by key, an observation, scores with the age warning, COPM change, GAS T-score); nothing typed is readable in the raw store, nothing is requested, and it all opens after a lock |
 | `e2e/report.spec.ts` | An OT makes and changes a template, fills a report from a made-up client's file, edits a sentence and sees it marked, writes their sections, clears the checks, signs, saves a DOCX with the letterhead, prints to PDF, copies rich text; the minutes reach the time log, nothing is readable in the raw store and nothing is requested |
 | `e2e/templates.spec.ts` | An OT makes a template from the built-in NDIS progress template and fills it from the made-up sample client: the NDIA headings, tool descriptions and receiver wording appear, and only the OT's own sections stop sign-off |
-| `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |
+| `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, two quick saves both listed when the first one's reload finishes last, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |
