@@ -1,10 +1,12 @@
-// The OT's report templates: make one from the starter, then rename, reorder,
-// add and remove sections, edit fixed text and set the letterhead. Each
-// template is a record of kind 'template' in the encrypted store.
+// The OT's report templates: make one from a built-in template or the
+// starter, then rename, reorder, add and remove sections, edit fixed text and
+// set the letterhead. Each template is a record of kind 'template' in the
+// encrypted store.
 import { useId, useState, type FormEvent } from 'react';
 import { DOMAINS, RECEIVERS, SOURCES, type DomainId, type ReceiverId, type Source } from '../client/model.ts';
 import { REPORT_TYPES, type ReportType } from '../timelog/timelog.ts';
 import { PLACEHOLDERS } from '../report/report.ts';
+import { builtInFor, builtInTemplate } from '../report/library.ts';
 import { starterTemplate } from '../report/starter.ts';
 import {
   blankSection,
@@ -46,7 +48,8 @@ export function Templates({ vault, templates, settings, reload }: { vault: Vault
   const [openId, setOpenId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [reportType, setReportType] = useState<ReportType>('paed');
-  const [receiver, setReceiver] = useState<ReceiverId>('family');
+  const [receiver, setReceiver] = useState<ReceiverId>(builtInFor('paed').receiver);
+  const [from, setFrom] = useState<'built-in' | 'starter'>('built-in');
   const [confirming, setConfirming] = useState<string | null>(null);
   const open = templates.find((t) => t.id === openId);
   if (open) return <TemplateEditor key={open.id} record={open} vault={vault} onSaved={reload} onClose={() => setOpenId(null)} />;
@@ -54,7 +57,8 @@ export function Templates({ vault, templates, settings, reload }: { vault: Vault
   const create = async (e: FormEvent) => {
     e.preventDefault();
     const id = `${TEMPLATE_ID_PREFIX}${crypto.randomUUID()}`;
-    await vault.put(id, TEMPLATE_KIND, starterTemplate(name.trim(), reportType, receiver, settings.practice));
+    const template = from === 'built-in' ? builtInTemplate(reportType, settings.practice, name.trim(), receiver) : starterTemplate(name.trim(), reportType, receiver, settings.practice);
+    await vault.put(id, TEMPLATE_KIND, template);
     setName('');
     await reload();
     setOpenId(id);
@@ -63,18 +67,31 @@ export function Templates({ vault, templates, settings, reload }: { vault: Vault
   return (
     <section className="panel" aria-labelledby="templates-heading">
       <h2 id="templates-heading">Report templates</h2>
-      <p className="muted">Your templates and letterhead are saved encrypted on this computer, like client files. A new template starts from the app's starter, which you then change.</p>
+      <p className="muted">Your templates and letterhead are saved encrypted on this computer, like client files. A new template starts from the app's built-in template for its report type, or from a short starter, and you then change it. The built-in templates are written from public guidance in the app's own words; check their wording before using them with real clients.</p>
       <form onSubmit={create} aria-label="New template">
         <div className="fields">
           <label htmlFor="template-name">Template name</label>
           <input id="template-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} required />
           <label htmlFor="template-type">Report type</label>
-          <select id="template-type" value={reportType} onChange={(e) => setReportType(e.target.value as ReportType)}>
+          <select
+            id="template-type"
+            value={reportType}
+            onChange={(e) => {
+              const type = e.target.value as ReportType;
+              setReportType(type);
+              setReceiver(builtInFor(type).receiver);
+            }}
+          >
             {REPORT_TYPES.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.label}
               </option>
             ))}
+          </select>
+          <label htmlFor="template-from">Start from</label>
+          <select id="template-from" value={from} onChange={(e) => setFrom(e.target.value as 'built-in' | 'starter')}>
+            <option value="built-in">The built-in template for this report type</option>
+            <option value="starter">A short starter to build your own</option>
           </select>
           <label htmlFor="template-receiver">Goes to</label>
           <select id="template-receiver" value={receiver} onChange={(e) => setReceiver(e.target.value as ReceiverId)}>

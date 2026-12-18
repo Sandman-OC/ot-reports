@@ -213,6 +213,15 @@ Pieces whose needs are met run at the same time.
    score sentences per score kind, receiver wording, strengths-based wording.
    Each template is filled with a made-up client as DOCX and PDF for the OT's
    wording check.
+   As built: one built-in template per report type in `src/report/library.ts`;
+   a new template starts from it or from the short starter. Results by area
+   of daily life are the OT's observations under the six NDIS section 24
+   areas, after the score sentences. The Medicare 82010 template is a short
+   letter to the referring doctor, without the family summary, glossary or
+   score appendix. The phrase bank adds a description per tool and a
+   sentence per receiver (`{report.purpose}`). `npm run samples` makes the
+   filled DOCX and PDF samples through the built app's own exports, with the
+   OT's sections holding their prompts.
 7. **Release** (needs 6). A name chosen from three; Cloudflare Pages hosting
    with the headers checked on the live address; an install guide for a
    computer and an iPad; the privacy check screen; a one-page privacy facts

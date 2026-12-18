@@ -3,11 +3,11 @@
 // id starts with its client's id, so it is deleted and backed up with the
 // client. It keeps a copy of the template it was made from, so later edits to
 // the template do not change it.
-import { ageAt, copmChange, DOMAINS, gasTScores, RECEIVERS, SOURCES, type ClientFile, type DomainId, type ReceiverId, type ScoreRow } from '../client/model.ts';
+import { ageAt, assessmentAges, copmChange, DOMAINS, FUNDING, gasTScores, RECEIVERS, SOURCES, type ClientFile, type DomainId, type ReceiverId, type ScoreRow } from '../client/model.ts';
 import { toolById } from '../client/tools.ts';
 import { reportTypeLabel, type ReportType } from '../timelog/timelog.ts';
 import type { Settings } from '../ui/records.ts';
-import { fillPattern, withStop, type PhraseBank, type PhraseKey } from './phrases.ts';
+import { fillPattern, patternFor, withStop, type PhraseBank, type PhraseKey } from './phrases.ts';
 import type { EntryKind, FixedSection, OtSection, PhraseSection, Section, TableSection, Template } from './template.ts';
 import { ageWords, longDate, splitSentences } from './text.ts';
 
@@ -125,25 +125,31 @@ export const PLACEHOLDERS = [
   { id: 'client.school', label: 'School' },
   { id: 'client.schoolYear', label: 'School year' },
   { id: 'client.diagnoses', label: 'Diagnoses as reported' },
+  { id: 'client.funding', label: 'Funding' },
   { id: 'referral.who', label: 'Referred by' },
   { id: 'referral.question', label: 'Referral question' },
   { id: 'referral.date', label: 'Referral date' },
   { id: 'consent.date', label: 'Consent date' },
   { id: 'consent.givenBy', label: 'Consent given by' },
   { id: 'consent.receiverDate', label: "Date of consent to send to this report's receiver" },
+  { id: 'assessment.dates', label: 'Assessment dates (scores and observations)' },
   { id: 'report.date', label: 'Report date' },
   { id: 'report.type', label: 'Report type' },
   { id: 'report.receiver', label: 'Receiver' },
+  { id: 'report.purpose', label: "Who the report is for, from the phrase bank's receiver sentence" },
   { id: 'ot.name', label: 'Your name' },
   { id: 'ot.qualification', label: 'Your qualification' },
+  { id: 'ot.registration', label: 'Your registration number' },
   { id: 'practice.name', label: 'Practice name' },
 ] as const;
 
 export const receiverLabel = (id: ReceiverId) => RECEIVERS.find((r) => r.id === id)?.label ?? id;
 
 /** The value of every placeholder for one client and report; empty when the file does not hold it. */
-export function placeholderValues(file: ClientFile, template: Pick<Template, 'reportType' | 'receiver'>, ctx: FillContext): Record<string, string> {
+export function placeholderValues(file: ClientFile, template: Pick<Template, 'reportType' | 'receiver'> & { phrases?: Partial<PhraseBank> }, ctx: FillContext): Record<string, string> {
   const p = file.profile;
+  const name = p.preferredName || p.givenName;
+  const receiver = receiverLabel(template.receiver);
   return {
     'client.name': `${p.givenName} ${p.familyName}`.trim(),
     'client.givenName': p.givenName,
@@ -158,17 +164,21 @@ export function placeholderValues(file: ClientFile, template: Pick<Template, 're
       .filter((d) => d.text.trim())
       .map((d) => (d.reportedBy ? `${d.text} (as reported by ${d.reportedBy})` : d.text))
       .join('; '),
+    'client.funding': p.funding.map((f) => FUNDING.find((x) => x.id === f)?.label ?? f).join(', '),
     'referral.who': p.referral.who,
     'referral.question': p.referral.question,
     'referral.date': longDate(p.referral.date),
     'consent.date': longDate(file.consent.consentDate),
     'consent.givenBy': file.consent.consentGivenBy,
     'consent.receiverDate': file.consent.receivers[template.receiver]?.consent === 'yes' ? longDate(file.consent.receivers[template.receiver].date) : '',
+    'assessment.dates': listWords(assessmentAges(file).filter((a) => a.date <= ctx.date).map((a) => longDate(a.date))),
     'report.date': longDate(ctx.date),
     'report.type': reportTypeLabel(template.reportType),
-    'report.receiver': receiverLabel(template.receiver),
+    'report.receiver': receiver,
+    'report.purpose': fillPattern(patternFor(template.phrases ?? {}, `receiver.${template.receiver}`), { name, receiver }, () => ''),
     'ot.name': ctx.settings.name,
     'ot.qualification': ctx.settings.qualification,
+    'ot.registration': ctx.settings.registration,
     'practice.name': ctx.settings.practice,
   };
 }
@@ -184,7 +194,7 @@ function fillFixed(section: FixedSection, values: Record<string, string>): Sente
 }
 
 function phrase(bank: PhraseBank, key: PhraseKey, values: Record<string, string>): string {
-  return fillPattern(bank[key], values, (name) => missing(name));
+  return fillPattern(patternFor(bank, key), values, (name) => missing(name));
 }
 
 /** The sentences a phrase section writes: one per entry, each its own paragraph-free line in one paragraph. */
@@ -238,6 +248,18 @@ function fillPhrases(section: PhraseSection, file: ClientFile, bank: PhraseBank)
         });
       }
       break;
+    case 'tools': {
+      // One description per tool, in the order the file first records it, with every date it was given.
+      const dates = new Map<string, string[]>();
+      for (const s of file.scores) dates.set(s.toolId, [...(dates.get(s.toolId) ?? []), s.date]);
+      for (const [toolId, on] of dates) {
+        const tool = toolById(toolId);
+        if (!tool) continue;
+        const text = phrase(bank, `tool.${toolId}`, { tool: tool.name, date: listWords([...new Set(on)].sort().map(longDate)), name });
+        out.push({ key: `${section.id}:tool:${toolId}`, text, generated: text, refs: [] });
+      }
+      break;
+    }
     case 'copm':
       for (const g of file.copm) {
         const reviews = [...g.reviews].sort((a, b) => a.date.localeCompare(b.date));
@@ -276,6 +298,11 @@ function fillPhrases(section: PhraseSection, file: ClientFile, bank: PhraseBank)
       break;
   }
   return out.length ? [out] : [];
+}
+
+/** "a", "a and b", "a, b and c". */
+export function listWords(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }
 
 const ci = (row: ScoreRow) => (row.ciLow && row.ciHigh ? `${row.ciLow} to ${row.ciHigh}${row.ciLevel ? ` (${row.ciLevel}%)` : ''}` : '');

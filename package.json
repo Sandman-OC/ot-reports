@@ -15,6 +15,7 @@
     "check:network": "node scripts/check-network.ts src dist",
     "test:e2e": "vite build && node scripts/check-network.ts src dist && playwright test",
     "demo-client": "node scripts/demo-client.ts",
+    "samples": "node scripts/sample-reports.ts",
     "icons": "node scripts/make-icons.ts"
   },
   "dependencies": {

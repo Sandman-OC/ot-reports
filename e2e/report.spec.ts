@@ -72,11 +72,12 @@ test('an OT makes a template, writes a report from a client file, signs it and e
   await restore(page, await backupWithClient(), BACKUP_PASSPHRASE);
   await expect(page.getByTestId('restore-result')).toContainText('Added 1 client: Rowan Placeholm.');
 
-  // A template from the starter, then changed: a section renamed, one
+  // A template from the short starter, then changed: a section renamed, one
   // moved, one removed, one added, fixed text edited and the letterhead set.
   const newTemplate = page.getByRole('form', { name: 'New template' });
   await newTemplate.getByLabel('Template name').fill('Family assessment report');
   await newTemplate.getByLabel('Report type').selectOption({ label: 'Paediatric initial assessment' });
+  await newTemplate.getByLabel('Start from').selectOption({ label: 'A short starter to build your own' });
   await newTemplate.getByLabel('Goes to').selectOption({ label: 'Family' });
   await newTemplate.getByRole('button', { name: 'Make a template' }).click();
   const editor = page.getByRole('form', { name: 'Template' });

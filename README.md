@@ -94,7 +94,7 @@ The build is eight pieces; the plan is in [docs/PLAN.md](docs/PLAN.md).
 | 3. Client file: profile, consent, facts, scores and goals | Built |
 | 4. Time log | Built |
 | 5. Report engine and exports | Built |
-| 6. The six report templates | Not started |
+| 6. The six report templates | Built; wording not yet checked by an OT |
 | 7. Release: name, hosting and install guide | Not started |
 | 8. AI drafting | Not in release 1 |
 
@@ -240,9 +240,36 @@ Code in `src/report/`, screens in `src/ui/Reports.tsx` and
   beside the client-file entries relevant to it, each with a box to tick once
   used.
 - Templates are records of kind `template` in the encrypted store. The app's
-  code holds only a starter template and the default phrase bank, both in
-  the project's own words; the OT's templates, letterhead and wording never
-  enter the code.
+  code holds only its built-in templates, a short starter and the default
+  phrase bank, all in the project's own words; the OT's templates, letterhead
+  and wording never enter the code.
+- Built-in templates (`src/report/library.ts`), one per report type: a new
+  template starts from the one for its report type, or from the short
+  starter. Their structure comes from public sources only (AOTA's
+  documentation elements, the NDIA's public guidance on plan reassessment
+  reports and assistive technology evidence, the NCCD's evidence rules and
+  the research guide's section order); nothing is copied from a manual, a
+  publisher's report, a real report or a practice's template. Each has
+  identifying details and consent, a family summary, the referral,
+  background, views by source, the assessments used and testing conditions,
+  results by area of daily life, interpretation, strengths, impressions,
+  recommendations, goals, a score appendix and a glossary, with sign-off
+  added at export. The NDIS progress template adds the NDIA's headings
+  (service details, functional capacity at the start, progress towards
+  goals, barriers and risks, other supports, detailed recommendations); the
+  school template adds the NCCD evidence statement (who assessed, their
+  qualification, the assessment dates) and a functional impact section; the
+  functional capacity assessment goes area by area; the assistive
+  technology template follows the NDIA's evidence list (options trialled,
+  best value, effect on other supports, training, risks, cost); the Medicare
+  item 82010 template is a short letter to the referring doctor.
+  Interpretation, impressions, strengths and recommendations are always
+  sections the OT writes.
+- The phrase bank also holds a description of each of the 17 tools (its
+  full name, the dates given and what it measures), written once per tool
+  used, and one sentence per receiver saying who the report is for, which
+  fills `{report.purpose}`. A template saved before a phrase existed uses the
+  default for it.
 - The phrase bank has one pattern per kind of entry. A score sentence's
   pattern is chosen by which kind of score was typed (standard, scaled, T,
   percentile or the publisher's label), never by its value, and no pattern
@@ -297,6 +324,7 @@ npm test             # unit tests (Node's test runner)
 npm run test:e2e     # build, network code check, then the journeys
 npm run build && npm run serve   # the built app at http://127.0.0.1:4173, with the host's headers
 npm run demo-client -- 1 3 2026-12-18   # three made-up clients from seed 1, aged on that date
+npm run build && npm run samples -- samples   # each built-in template filled for the made-up sample client, as DOCX and PDF
 npm run icons        # redraw the placeholder icons into public/
 ```
 
@@ -336,10 +364,12 @@ force. The header of the script lists its settings.
 | `test/timelog.test.ts` | Pauses over 2 minutes left out of writing time, the OT's correction kept and undone, baseline entries checked, medians and counts per report type, and the CSV's exact columns |
 | `test/client.test.ts` | Age in years;months, the 17-tool catalogue and its age warning, splitting a pasted list, COPM change, the GAS T-score, consent register notices, score typing checks, and made-up clients as client files |
 | `test/report.test.ts` | Placeholders and phrase sentences filled from the file, score sentences the same whatever the value, sentence splitting, filling again keeping edits, every check before sign-off, sign-off locking a version, file names, and the DOCX and rich-text exports |
+| `test/templates.test.ts` | Every built-in template's placeholders resolve for the made-up sample client; changing every score changes only the scores (no score-to-recommendation rule); the NDIA progress headings; the NCCD evidence statement; a description for each of the 17 tools; the publisher's label quoted as typed; the receiver wording; identity-first wording; older templates fall back to the default phrases |
 | `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
 | `e2e/update.spec.ts` | The app opens offline, and a new version waits for the Update press |
 | `e2e/timelog.spec.ts` | Baseline entry, recorded minutes from a restored backup, a correction, the medians, the CSV with no client details, the log encrypted at rest and kept across a lock |
 | `e2e/client-file.spec.ts` | An OT fills in a client file from the keyboard (profile, consent, typed and pasted facts tagged by key, an observation, scores with the age warning, COPM change, GAS T-score); nothing typed is readable in the raw store, nothing is requested, and it all opens after a lock |
 | `e2e/report.spec.ts` | An OT makes and changes a template, fills a report from a made-up client's file, edits a sentence and sees it marked, writes their sections, clears the checks, signs, saves a DOCX with the letterhead, prints to PDF, copies rich text; the minutes reach the time log, nothing is readable in the raw store and nothing is requested |
+| `e2e/templates.spec.ts` | An OT makes a template from the built-in NDIS progress template and fills it from the made-up sample client: the NDIA headings, tool descriptions and receiver wording appear, and only the OT's own sections stop sign-off |
 | `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |

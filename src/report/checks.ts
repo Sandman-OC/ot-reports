@@ -5,7 +5,7 @@
 import { ageAt, copmChange, gasTScores, type ClientFile, type IdentityLanguage } from '../client/model.ts';
 import { TOOLS } from '../client/tools.ts';
 import type { Settings } from '../ui/records.ts';
-import { literalText } from './phrases.ts';
+import { DEFAULT_PHRASES, literalText } from './phrases.ts';
 import { entries, MISSING_PREFIX, paragraphsOf, receiverLabel, type FilledSection, type ReportContent } from './report.ts';
 import type { Template } from './template.ts';
 import { MONTH_NAMES, splitSentences, wordCount } from './text.ts';
@@ -118,10 +118,11 @@ export function traceableNumbers(file: ClientFile, settings: Settings, date: str
     const age = ageAt(p.dateOfBirth, d);
     if (age) (add(age.years), add(age.months));
   }
-  for (const v of [settings.name, settings.qualification, settings.practice]) add(v);
+  for (const v of [settings.name, settings.qualification, settings.registration, settings.practice]) add(v);
   // The template's own words: a scale's "out of 10", "section 24".
   for (const s of template.sections) if (s.kind === 'fixed') add(literalText(s.text));
-  for (const pattern of Object.values(template.phrases)) add(literalText(pattern));
+  // A template saved before a phrase key existed writes that key from the default bank.
+  for (const pattern of [...Object.values(template.phrases), ...Object.values(DEFAULT_PHRASES)]) add(literalText(pattern));
   return out;
 }
 

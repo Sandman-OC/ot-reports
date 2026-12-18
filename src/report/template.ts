@@ -1,7 +1,8 @@
 // A report template: a list of sections, each of one kind. The OT's
 // templates are records of kind 'template' in the encrypted store; the app's
-// code holds only the starter (starter.ts) and the default phrase bank
-// (phrases.ts), both in the project's own words.
+// code holds only the built-in templates (library.ts), the short starter
+// (starter.ts) and the default phrase bank (phrases.ts), all in the
+// project's own words.
 import type { DomainId, ReceiverId, Source } from '../client/model.ts';
 import type { ReportType } from '../timelog/timelog.ts';
 import type { PhraseBank } from './phrases.ts';
@@ -14,6 +15,7 @@ export const PHRASE_SOURCES = [
   { id: 'diagnoses', label: 'Diagnoses as reported' },
   { id: 'facts', label: 'Intake facts' },
   { id: 'observations', label: 'Observations' },
+  { id: 'tools', label: 'Assessment tools used (a description of each)' },
   { id: 'scores', label: 'Scores' },
   { id: 'copm', label: 'COPM goals' },
   { id: 'gas', label: 'GAS goals' },
