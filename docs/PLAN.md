@@ -38,7 +38,7 @@ entry in the client file.
 | Which report types get templates in release 1 | All six: paediatric initial assessment; NDIS progress or plan reassessment; school, NCCD or handwriting; NDIS functional capacity assessment (FCA); NDIA assistive technology or home modification form; Medicare item 82010 letter to the referring doctor. (The proposal was the first three.) |
 | What the app keeps after a report is signed | The client's facts and goals, for the next report, until the client is closed. |
 | AI in release 1 | None. Decide from 4 to 6 weeks of time logs. |
-| Where the code lives | A private GitHub repository with a pull request and checks for each piece. For now the code is kept on one computer only; it moves to the private repository later, and CI arrives with it. |
+| Where the code lives | github.com/Sandman-OC/ot-reports, public once its first private copy has been checked; renamed to the app's name at release. Each piece is reviewed and merged on the developer's computer, then `scripts/publish-github.sh` publishes main: it sets every commit to the GitHub account's no-reply address, scans for private details and client identifiers, and pushes without force. GitHub Actions runs the type check, unit tests and journeys on each push; the local gate decides each merge. |
 | Careful review | Pieces 1 (this setup), 2 (encrypted store) and 8 (AI, if ever built) each get an independent review before they merge. |
 
 Report-type notes from the research: writing times come from fee schedules
