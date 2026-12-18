@@ -222,7 +222,7 @@ test('an OT fills in a client file from the keyboard, and it all opens again aft
   await expect(page.getByText('Copies notes slowly from the board')).toHaveCount(0);
   await unlock(page);
   const card = page.getByRole('article', { name: `${CLIENT.given} ${CLIENT.family}` });
-  await expect(card).toContainText('4 facts, 1 observations, 2 score entries, 3 goals');
+  await expect(card).toContainText('4 facts, 1 observation, 2 score entries, 3 goals');
   await card.getByRole('button', { name: 'Open file' }).click();
   await expect(page.getByRole('form', { name: 'Profile' }).getByLabel('Preferred name', { exact: true })).toHaveValue('Rowie');
   await expect(page.getByRole('form', { name: 'Consent register' }).getByLabel('Parental responsibility', { exact: true })).toHaveValue('court-orders');

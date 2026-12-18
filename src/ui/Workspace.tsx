@@ -33,6 +33,7 @@ function message(e: unknown): string {
 }
 
 const fullName = (c: Client) => profileName(c.profile);
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 interface Loaded {
   clients: PlainRecord<Client>[];
@@ -201,7 +202,12 @@ function ClientCard({ record, vault, reload, onOpen }: { record: PlainRecord<Cli
         )}
         <dt>In the file</dt>
         <dd>
-          {client.facts.length} facts, {client.observations.length} observations, {client.scores.length} score entries, {client.copm.length + client.gas.length} goals
+          {[
+            count(client.facts.length, 'fact'),
+            count(client.observations.length, 'observation'),
+            count(client.scores.length, 'score entry', 'score entries'),
+            count(client.copm.length + client.gas.length, 'goal'),
+          ].join(', ')}
         </dd>
       </dl>
       {client.seed !== undefined && <p className="seed">Seed {client.seed}</p>}
