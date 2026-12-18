@@ -124,7 +124,7 @@ patterns=$work/.patterns
   # Australian mobile numbers, 04 or +61 4 then eight digits, spaced or not.
   echo '(^|[^0-9+])(\+61 ?4|04)[0-9]{2}[ -]?[0-9]{3}[ -]?[0-9]{3}([^0-9]|$)'
   # AHPRA registrations: a profession's three letters, then ten digits starting
-  # 000. Registrations below 0001000000 are real too, so only numbers with five
+  # 000. Registrations below 0001000000 are real too, so only numbers with six
   # or more leading zeros are left alone: the made-up registration in the tests
   # is all zeros but its last digit.
   echo '(^|[^A-Za-z0-9])(ATS|CHI|CMR|DEN|MED|MRP|NMW|OCC|OPT|OST|PAR|PHA|PHY|POD|PSY)000([1-9][0-9]{6}|0[1-9][0-9]{5}|00[1-9][0-9]{4})([^0-9]|$)'
