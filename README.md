@@ -37,7 +37,8 @@ OT's computer:
 - **Encrypted at rest.** Every record is encrypted with AES-GCM under a
   random data key, which is stored only wrapped by the OT's passphrase
   (PBKDF2-SHA-256, 600,000 iterations) and by a printed recovery key.
-  The browser's storage holds ciphertext, record ids and timestamps only.
+  The browser's storage holds the wrapped keys and, per record, the
+  ciphertext with its id, kind and timestamps only.
 - **Locks itself.** After 10 minutes idle, or on Lock now, the key is dropped
   and every screen that showed client details is cleared.
 - **Data leaves only by the OT's hand:** an exported report, or an encrypted
@@ -100,6 +101,11 @@ ones.
   or a practice's own templates or letterhead into the code, tests, issues or
   screenshots. `npm run demo-client` makes invented clients, each marked
   made-up and carrying an invented surname.
+- Made-up identifiers must not look real. An NDIS participant number,
+  Medicare card number, Australian mobile number or AHPRA registration in
+  the shapes `scripts/publish-github.sh` scans for stops every later publish,
+  since each publish scans the whole history. Check a branch with
+  `scripts/publish-github.sh --dry-run <branch>` before it merges.
 - The app may not talk to the network. Do not add analytics, error
   reporting, web fonts, CDNs or any third-party script.
 
