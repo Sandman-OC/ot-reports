@@ -6,6 +6,8 @@ import { vaultState, type Unlocked, type Vault } from './vault/vault.ts';
 import { RecoveryKeyScreen, Recover, Setup, Unlock } from './ui/Entry.tsx';
 import { Workspace } from './ui/Workspace.tsx';
 import { DEFAULT_IDLE_MINUTES } from './ui/records.ts';
+import { InstallGuide, PrivacyCheck, PrivacyFacts } from './ui/Guides.tsx';
+import { APP_NAME, RELEASE } from './release.ts';
 
 function OfflineStatus() {
   const s = useSyncExternalStore(offline.subscribe, offline.get);
@@ -23,19 +25,24 @@ function OfflineStatus() {
         <li>
           <strong>Records:</strong> kept only on this computer, encrypted. Locking clears them from the screen.
         </li>
-        {s.version && (
-          <li data-testid="version">
-            <strong>Version:</strong> {s.version}
-          </li>
-        )}
+        <li data-testid="version">
+          <strong>Version:</strong> {RELEASE}
+          {s.version && <span className="muted-inline"> (build {s.version})</span>}
+        </li>
       </ul>
-      {s.updateReady && (
+      {s.updateReady ? (
         <div className="update" role="status">
           <p>A new version is ready. It is used only once you press Update.</p>
           <button type="button" onClick={offline.update}>
             Update
           </button>
         </div>
+      ) : (
+        s.offline === 'ready' && (
+          <p className="muted" data-testid="no-update">
+            No new version is waiting. The app looks for one each time it opens with the internet on, and an Update button appears here when there is one.
+          </p>
+        )
       )}
     </section>
   );
@@ -50,6 +57,14 @@ type Screen =
   | { name: 'locked'; notice: string }
   | { name: 'recover' }
   | { name: 'open'; vault: Vault };
+
+const PAGES = [
+  { id: 'app', label: 'Reports' },
+  { id: 'privacy', label: 'Privacy check' },
+  { id: 'install', label: 'Install' },
+  { id: 'facts', label: 'Privacy facts' },
+] as const;
+type Page = (typeof PAGES)[number]['id'];
 
 // What counts as using the app, for the idle lock.
 const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
@@ -84,6 +99,7 @@ const defaultBackend: Backend = new IdbBackend();
 export function App({ backend = defaultBackend }: { backend?: Backend }) {
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
   const [idleMinutes, setIdleMinutes] = useState(DEFAULT_IDLE_MINUTES);
+  const [page, setPage] = useState<Page>('app');
 
   useEffect(() => {
     vaultState(backend).then(
@@ -111,8 +127,8 @@ export function App({ backend = defaultBackend }: { backend?: Backend }) {
     <main>
       <header className="app-header">
         <div>
-          <h1>OT reports</h1>
-          <p className="muted">Working name. Report writing for occupational therapists.</p>
+          <h1>{APP_NAME}</h1>
+          <p className="muted">Report writing for occupational therapists.</p>
         </div>
         {screen.name === 'open' && (
           <button type="button" className="secondary" onClick={() => lock('Locked.')}>
@@ -120,6 +136,18 @@ export function App({ backend = defaultBackend }: { backend?: Backend }) {
           </button>
         )}
       </header>
+      <nav className="pages" aria-label="Pages">
+        {PAGES.map((p) => (
+          <button key={p.id} type="button" className="toggle" aria-pressed={page === p.id} onClick={() => setPage(p.id)}>
+            {p.label}
+          </button>
+        ))}
+      </nav>
+      {page === 'privacy' && <PrivacyCheck />}
+      {page === 'install' && <InstallGuide />}
+      {page === 'facts' && <PrivacyFacts />}
+      {/* Hidden, not unmounted: an open client file or draft keeps its place while a guide is read. */}
+      <div className="app-body" hidden={page !== 'app'}>
       {screen.name === 'unavailable' && (
         <section className="panel problem" role="alert" aria-labelledby="unavailable-heading">
           <h2 id="unavailable-heading">This browser will not let the app keep records here</h2>
@@ -143,6 +171,7 @@ export function App({ backend = defaultBackend }: { backend?: Backend }) {
       {screen.name === 'locked' && <Unlock backend={backend} notice={screen.notice} onUnlocked={unlocked} onRecover={() => setScreen({ name: 'recover' })} />}
       {screen.name === 'recover' && <Recover backend={backend} onUnlocked={unlocked} onCancel={() => setScreen({ name: 'locked', notice: '' })} />}
       {screen.name === 'open' && <Workspace vault={screen.vault} onIdleMinutes={setIdleMinutes} onDeletedEverything={() => setScreen({ name: 'setup' })} />}
+      </div>
       <OfflineStatus />
     </main>
   );

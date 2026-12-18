@@ -537,8 +537,39 @@ table.grid.entry td.num input {
 @media print {
   .no-print,
   .app-header button,
-  main > section:not(.recovery) {
+  nav.pages,
+  main > section:not(.recovery),
+  .app-body > section:not(.recovery) {
     display: none !important;
+  }
+}
+
+/* The privacy facts sheet, when open, is all that prints: one page. */
+@media print {
+  main:has(.facts-sheet) > :not(.facts-sheet) {
+    display: none !important;
+  }
+
+  main:has(.facts-sheet) {
+    padding: 0;
+    max-width: none;
+  }
+
+  .facts-sheet {
+    font-size: 9.5pt;
+    line-height: 1.3;
+    border: none !important;
+    padding: 0 !important;
+    color: #000;
+    background: #fff !important;
+  }
+
+  .facts-sheet .sheet dd {
+    margin-bottom: 0.35rem;
+  }
+
+  @page {
+    margin: 14mm;
   }
 }
 
@@ -929,4 +960,115 @@ button.link.undo {
 
 .problems li.to-look::marker {
   color: var(--muted);
+}
+
+nav.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: -0.5rem 0 1.25rem;
+}
+
+nav.pages button.toggle {
+  font-size: 0.95rem;
+  padding: 0.35rem 0.8rem;
+}
+
+.path {
+  font-weight: 600;
+}
+
+.guide .checks {
+  padding-left: 1.4rem;
+}
+
+.guide .checks > li {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+
+.guide .checks > li.done h3::after {
+  content: ' ✓';
+  color: var(--accent);
+}
+
+.guide .checks h3 {
+  margin: 0 0 0.25rem;
+}
+
+.guide dl {
+  margin: 0.5rem 0;
+}
+
+.guide dl > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) 1fr;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+
+.guide dt {
+  font-weight: 600;
+}
+
+.guide dd {
+  margin: 0;
+}
+
+.guide .tick {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.guide .install ol {
+  padding-left: 1.4rem;
+}
+
+.facts-sheet {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.facts-sheet h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1.2rem;
+}
+
+.facts-actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.sheet-sub {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.sheet dt {
+  font-weight: 600;
+}
+
+.sheet dd {
+  margin: 0 0 0.5rem;
+}
+
+@media (max-width: 40rem) {
+  .sheet,
+  .guide dl > div {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
 }
