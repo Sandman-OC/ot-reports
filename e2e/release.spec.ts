@@ -6,6 +6,7 @@
 import { writeFileSync } from 'node:fs';
 import { sampleReportClient, SAMPLE_REPORT_DATE } from '../src/client/sample.ts';
 import { BUILT_IN, builtInTemplate } from '../src/report/library.ts';
+import { EMPTY_SETTINGS, SETTINGS_ID, type Settings } from '../src/ui/records.ts';
 import { setUpVault } from '../src/vault/vault.ts';
 import { MemoryBackend } from '../test/memory-backend.ts';
 import { builtPaths, expect, openInstalled, restore, setUpStore, test } from './site.ts';
@@ -15,9 +16,15 @@ if (LIVE) test.use({ baseURL: LIVE });
 
 const BACKUP_PASSPHRASE = 'harbour pencil thistle eighty';
 
+/**
+ * A backup holding the made-up sample client and the OT's sign-off details.
+ * The settings form has its own journey (report.spec.ts); this run brings the
+ * details in with the client so it covers the reports alone.
+ */
 async function backupWithSampleClient(): Promise<string> {
   const { vault } = await setUpVault(new MemoryBackend(), 'quiet ladder saffron ninety');
   await vault.put('c_made-up-sample', 'client', sampleReportClient());
+  await vault.put(SETTINGS_ID, 'settings', { ...EMPTY_SETTINGS, name: 'Alex Example', qualification: 'BOccThy', registration: 'OCC-EXAMPLE' } satisfies Settings);
   const path = test.info().outputPath('sample.otbackup');
   writeFileSync(path, await vault.exportBackup(BACKUP_PASSPHRASE));
   return path;
@@ -35,15 +42,9 @@ for (const built of BUILT_IN) {
     ).toEqual([]);
 
     await setUpStore(page);
-    const settings = page.getByRole('form', { name: 'Your details' });
-    await settings.getByLabel('Your name').fill('Alex Example');
-    await settings.getByLabel('Qualification').fill('BOccThy');
-    await settings.getByLabel('Registration number').fill('OCC-EXAMPLE');
-    await settings.getByRole('button', { name: 'Save settings' }).click();
-    await expect(settings.getByRole('status')).toHaveText('Settings saved.');
-    await expect(settings.getByLabel('Your name'), 'the name is saved').toHaveValue('Alex Example');
     await restore(page, await backupWithSampleClient(), BACKUP_PASSPHRASE);
     await expect(page.getByTestId('restore-result')).toContainText('Added 1 client: Omar Demoford.');
+    await expect(page.getByRole('form', { name: 'Your details' }).getByLabel('Your name')).toHaveValue('Alex Example');
 
     const newTemplate = page.getByRole('form', { name: 'New template' });
     await newTemplate.getByLabel('Template name').fill(built.name);
