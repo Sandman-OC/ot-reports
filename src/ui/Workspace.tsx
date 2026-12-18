@@ -1,8 +1,10 @@
-// The open store: made-up clients, the time log, backup and restore, and settings. All of
+// The open store: clients and their files, the time log, backup and restore, and settings. All of
 // it is state of this component, so locking (which unmounts it) leaves no
 // decrypted content in the page.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { makeDemoClient } from '../demo/demoClient.ts';
+import { demoClientFile, readClientFile } from '../client/demo.ts';
+import { ageAt, formatAge, FUNDING, fullName as profileName, newClientFile } from '../client/model.ts';
+import { ClientFileView } from './ClientFile.tsx';
 import { fromBase64, toBase64 } from '../vault/crypto.ts';
 import type { KeyMeta } from '../vault/backend.ts';
 import { BackupError, TamperedRecordError, WrongPassphraseError, type PlainRecord, type RestoreSummary, type Vault } from '../vault/vault.ts';
@@ -30,7 +32,7 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-const fullName = (c: Client) => `${c.givenName} ${c.familyName}`;
+const fullName = (c: Client) => profileName(c.profile);
 
 interface Loaded {
   clients: PlainRecord<Client>[];
@@ -45,7 +47,10 @@ async function load(vault: Vault): Promise<Loaded> {
   const { records, tampered } = await vault.openAll();
   const settings = records.find((r) => r.id === SETTINGS_ID)?.value as Settings | undefined;
   return {
-    clients: records.filter((r) => r.kind === 'client').sort((a, b) => b.createdAt - a.createdAt) as PlainRecord<Client>[],
+    clients: records
+      .filter((r) => r.kind === 'client')
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((r) => ({ ...r, value: readClientFile(r.value) })),
     settings: { ...EMPTY_SETTINGS, ...settings },
     logo: (records.find((r) => r.id === LOGO_ID)?.value as Logo | undefined) ?? null,
     times: timeEntries(records),
@@ -57,7 +62,7 @@ async function load(vault: Vault): Promise<Loaded> {
 export function Workspace({ vault, onIdleMinutes, onDeletedEverything }: { vault: Vault; onIdleMinutes: (n: number) => void; onDeletedEverything: () => void }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState('');
-  // Counts restores: the settings form starts again from the stored settings after one, as a restore may replace them.
+  // Counts restores: the client list and the settings form start again from the stored records after one, as a restore may replace them.
   const [restores, setRestores] = useState(0);
   const reload = useCallback(async () => {
     try {
@@ -94,84 +99,112 @@ export function Workspace({ vault, onIdleMinutes, onDeletedEverything }: { vault
           {reminder} <a href="#backup-heading">Back up now</a>
         </p>
       )}
-      <Clients vault={vault} clients={data.clients} reload={reload} />
+      {/* A restore may replace an open file's record; starting the list again closes the file, so its form cannot save over the restored copy. */}
+      <Clients key={`clients-${restores}`} vault={vault} clients={data.clients} reload={reload} />
       <TimeLog vault={vault} entries={data.times} reload={reload} />
       <Backup vault={vault} clients={data.clients} reload={reload} onRestored={() => setRestores((n) => n + 1)} />
-      <SettingsPanel key={restores} vault={vault} data={data} reload={reload} onDeletedEverything={onDeletedEverything} />
+      <SettingsPanel key={`settings-${restores}`} vault={vault} data={data} reload={reload} onDeletedEverything={onDeletedEverything} />
     </>
   );
 }
 
 function Clients({ vault, clients, reload }: { vault: Vault; clients: PlainRecord<Client>[]; reload: () => Promise<void> }) {
-  const add = async () => {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [given, setGiven] = useState('');
+  const [family, setFamily] = useState('');
+  const [dob, setDob] = useState('');
+  const open = clients.find((c) => c.id === openId);
+  if (open) return <ClientFileView key={open.id} id={open.id} initial={open.value} vault={vault} onSaved={() => void reload()} onClose={() => setOpenId(null)} />;
+
+  const makeUp = async () => {
     // A random seed, not the next number: a second press can come before the
     // list reloads, and would make the same client again.
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000;
-    await vault.put(`c_${crypto.randomUUID()}`, 'client', makeDemoClient(seed, localDate()));
+    await vault.put(`c_${crypto.randomUUID()}`, 'client', demoClientFile(seed, localDate()));
     await reload();
+  };
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    const id = `c_${crypto.randomUUID()}`;
+    await vault.put(id, 'client', newClientFile(given.trim(), family.trim(), dob));
+    setGiven('');
+    setFamily('');
+    setDob('');
+    await reload();
+    setOpenId(id);
   };
   return (
     <section className="panel" aria-labelledby="clients-heading">
-      <h2 id="clients-heading">Made-up clients</h2>
-      <p className="muted">For trying the app until the client file arrives. Every detail is invented. They are saved encrypted on this computer.</p>
-      <button type="button" onClick={add}>
-        Make a made-up client
-      </button>
+      <h2 id="clients-heading">Clients</h2>
+      <p className="muted">Each client's file is saved encrypted on this computer.</p>
+      <form onSubmit={create} aria-label="New client">
+        <div className="fields">
+          <label htmlFor="new-given">Given name</label>
+          <input id="new-given" autoComplete="off" value={given} onChange={(e) => setGiven(e.target.value)} required />
+          <label htmlFor="new-family">Family name</label>
+          <input id="new-family" autoComplete="off" value={family} onChange={(e) => setFamily(e.target.value)} required />
+          <label htmlFor="new-dob">Date of birth</label>
+          <input id="new-dob" type="date" autoComplete="off" value={dob} onChange={(e) => setDob(e.target.value)} required />
+        </div>
+        <div className="row">
+          <button type="submit">Add client</button>
+          <button type="button" className="secondary" onClick={makeUp}>
+            Make a made-up client
+          </button>
+        </div>
+      </form>
       <div className="clients">
         {clients.map((c) => (
-          <ClientCard key={c.id} record={c} vault={vault} reload={reload} />
+          <ClientCard key={c.id} record={c} vault={vault} reload={reload} onOpen={() => setOpenId(c.id)} />
         ))}
       </div>
     </section>
   );
 }
 
-function ClientCard({ record, vault, reload }: { record: PlainRecord<Client>; vault: Vault; reload: () => Promise<void> }) {
+function ClientCard({ record, vault, reload, onOpen }: { record: PlainRecord<Client>; vault: Vault; reload: () => Promise<void>; onOpen: () => void }) {
   const client = record.value;
+  const p = client.profile;
   const [confirming, setConfirming] = useState(false);
+  const funding = p.funding.map((f) => FUNDING.find((x) => x.id === f)?.label ?? f).join(', ');
   return (
     <article className="client" aria-label={fullName(client)}>
       <header>
         <h3>{fullName(client)}</h3>
-        <span className="tag">Made-up client</span>
+        {client.madeUp && <span className="tag">Made-up client</span>}
       </header>
       <dl>
         <dt>Born</dt>
         <dd>
-          {client.dateOfBirth} (age {client.ageYears} years {client.ageMonths} months)
+          {p.dateOfBirth} (age {formatAge(ageAt(p.dateOfBirth, localDate()))})
         </dd>
-        <dt>Pronouns</dt>
-        <dd>{client.pronouns}</dd>
-        <dt>School</dt>
+        {p.pronouns && (
+          <>
+            <dt>Pronouns</dt>
+            <dd>{p.pronouns}</dd>
+          </>
+        )}
+        {p.school && (
+          <>
+            <dt>School</dt>
+            <dd>
+              {p.school}
+              {p.schoolYear && `, ${p.schoolYear}`}
+            </dd>
+          </>
+        )}
+        {funding && (
+          <>
+            <dt>Funding</dt>
+            <dd>{funding}</dd>
+          </>
+        )}
+        <dt>In the file</dt>
         <dd>
-          {client.school}, {client.schoolYear}
-        </dd>
-        <dt>Funding</dt>
-        <dd>{client.funding}</dd>
-        <dt>Diagnoses as reported</dt>
-        <dd>{client.diagnosesAsReported.length ? client.diagnosesAsReported.join(', ') : 'None reported'}</dd>
-        <dt>Referral</dt>
-        <dd>
-          {client.referral.from}: {client.referral.reason}
+          {client.facts.length} facts, {client.observations.length} observations, {client.scores.length} score entries, {client.copm.length + client.gas.length} goals
         </dd>
       </dl>
-      <h4>Facts</h4>
-      <ul>
-        {client.facts.map((f) => (
-          <li key={f.text}>
-            <span className="source">{f.source}</span> {f.text}
-          </li>
-        ))}
-      </ul>
-      <h4>Goals (COPM performance / satisfaction)</h4>
-      <ul>
-        {client.goals.map((g) => (
-          <li key={g.text}>
-            {g.text} ({g.performance} / {g.satisfaction})
-          </li>
-        ))}
-      </ul>
-      <p className="seed">Seed {client.seed}</p>
+      {client.seed !== undefined && <p className="seed">Seed {client.seed}</p>}
       {confirming ? (
         <div className="confirm" role="group" aria-label="Confirm deleting this client">
           <p>Delete {fullName(client)} and all their records from this computer? This cannot be undone. Backup files are not changed.</p>
@@ -193,6 +226,9 @@ function ClientCard({ record, vault, reload }: { record: PlainRecord<Client>; va
         </div>
       ) : (
         <div className="row">
+          <button type="button" onClick={onOpen}>
+            Open file
+          </button>
           <button type="button" className="secondary" onClick={() => setConfirming(true)}>
             Delete…
           </button>
@@ -240,7 +276,7 @@ function DamagedRecord({ record, vault, reload }: { record: TamperedRecordError;
 }
 
 function describeRestore(s: RestoreSummary): string {
-  const added = s.added.filter((r) => r.kind === 'client').map((r) => fullName(r.value as Client));
+  const added = s.added.filter((r) => r.kind === 'client').map((r) => fullName(readClientFile(r.value)));
   const otherAdded = s.added.length - added.length;
   const parts = [added.length ? `Added ${added.length} client${added.length === 1 ? '' : 's'}: ${added.join(', ')}.` : 'Added no clients.'];
   if (otherAdded) parts.push(`Added ${otherAdded} other record${otherAdded === 1 ? '' : 's'} (settings, time log entries or a client's details).`);

@@ -307,6 +307,232 @@ button.danger {
   margin-top: 1.25rem;
 }
 
+/* The client file. */
+.file-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.file-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.file-nav a {
+  color: var(--accent);
+}
+
+.save-status {
+  min-height: 1.45em;
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.file-part {
+  border-top: 1px solid var(--line);
+  margin-top: 1rem;
+}
+
+.file-part h4 {
+  margin: 1rem 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0.25rem 0.9rem 0.75rem;
+}
+
+fieldset.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+}
+
+fieldset.inline legend {
+  margin-bottom: 0.25rem;
+}
+
+textarea {
+  font: inherit;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+kbd {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 0.8em;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 0.3em;
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+button.toggle {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--line);
+  padding: 0.25rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+button.toggle[aria-pressed='true'] {
+  background: var(--tag);
+  border-color: var(--accent);
+}
+
+.paste {
+  margin: 1rem 0;
+}
+
+.paste summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.tag-list,
+.fact-list {
+  margin: 0.5rem 0;
+  padding-left: 1.4rem;
+}
+
+.tag-list li,
+.fact-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: baseline;
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+}
+
+.tag-list li {
+  display: list-item;
+}
+
+.tag-list li > *,
+.fact-list > li > * {
+  margin-right: 0.4rem;
+}
+
+.tag-list li:focus,
+.fact-list > li:focus {
+  outline: 2px solid var(--accent);
+  background: var(--bg);
+}
+
+.fact-text {
+  color: var(--fg);
+}
+
+table.grid {
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+  font-size: 0.92rem;
+}
+
+table.grid th,
+table.grid td {
+  border: 1px solid var(--line);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+table.grid thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+table.grid.entry td {
+  padding: 0.15rem;
+}
+
+table.grid.entry input {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 7rem;
+}
+
+table.grid.entry td.num input {
+  min-width: 3.5rem;
+  width: 4.5rem;
+}
+
+.change {
+  font-weight: 600;
+}
+
+.warning {
+  background: var(--tag);
+  border-left: 4px solid var(--danger);
+  border-radius: 4px;
+  padding: 0.4rem 0.75rem;
+}
+
+.notices {
+  background: var(--tag);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+}
+
+.score,
+.goal {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem 0.75rem;
+  margin: 0.75rem 0;
+  overflow-x: auto;
+}
+
+.score h4 {
+  margin: 0.25rem 0;
+}
+
+.goal-text {
+  margin: 0.25rem 0;
+  font-weight: 600;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.inline-form input[type='number'] {
+  width: 5.5rem;
+}
+
+.score-editor {
+  overflow-x: auto;
+}
+
 /* Printing the recovery key prints that panel alone. */
 @media print {
   .no-print,

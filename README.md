@@ -69,10 +69,12 @@ app for children and their OT.
 
 - Unit tests (Node's test runner) cover the encryption, backups, the
   passphrase rules, the host's headers, the network code check, the demo
-  clients and the time log's sums.
+  clients, the time log's sums and the client file's ages, tool ranges,
+  pasted lists, COPM change and GAS T-score.
 - Browser journeys (Playwright, in Chromium and WebKit, against the built
   app) cover the network lock, offline use and updates, the encrypted store
-  from first run to tamper reports and restores, and the time log.
+  from first run to tamper reports and restores, the time log, and filling
+  in a client file from the keyboard.
 - `npm run test:e2e` builds the app, runs the network code check and every
   journey; it gates each change. GitHub Actions runs the type check, unit
   tests and journeys on each push to main.
@@ -85,15 +87,13 @@ The build is eight pieces; the plan is in [docs/PLAN.md](docs/PLAN.md).
 | --- | --- |
 | 1. App shell and network lock | Built |
 | 2. Encrypted store, lock and backup | Built |
-| 3. Client file: profile, consent, facts, scores and goals | In progress |
+| 3. Client file: profile, consent, facts, scores and goals | Built |
 | 4. Time log | Built |
 | 5. Report engine and exports | Not started |
 | 6. The six report templates | Not started |
 | 7. Release: name, hosting and install guide | Not started |
 | 8. AI drafting | Not in release 1 |
 
-Until the client file arrives, the only clients the app saves are made-up
-ones.
 
 ## Privacy rules for everyone working on the app
 
@@ -189,6 +189,41 @@ plan's estimated saving against the OT's own baseline.
 - "Save the log as CSV" writes the entries' own fields only, so the file can
   be shared without client details.
 
+## The client file
+
+Code in `src/client/` and `src/ui/ClientFile.tsx`.
+
+- One encrypted record of kind `client` holds a client's whole file, so a
+  restore or a damaged record moves or loses the file together. Stores made
+  before the client file hold made-up clients in the demo generator's shape;
+  they open as client files.
+- Profile: names, preferred name, date of birth with age today and at each
+  assessment date (years;months), pronouns, identity-language preference
+  (identity-first unless changed), school and year, funding, diagnoses as
+  reported and by whom, and the referral.
+- Consent register: parental responsibility, consent date, scope and giver,
+  the child's assent, a 15 to 17 year old's own consent, re-consent at 18,
+  an adult's decision supporter or nominee, and consent for the NDIA, school,
+  doctor and family. It lists what the client's age still needs.
+- Intake facts (source, date, setting, NDIS section 24 domains) and
+  observations (setting, date, domain). Enter adds a fact and keeps the
+  source, date and setting; Alt and 1 to 6 toggles a domain while typing. A
+  pasted list becomes one fact per line; on each line 1 to 6 toggle a
+  domain, p, t, c, o and r set the source, arrows move and Delete drops it.
+  The same keys tag a saved fact; Enter edits it.
+- Scores: `src/client/tools.ts` lists the research guide's 17 score tools
+  with name, edition and age range only. The OT types standard, scaled, T
+  and percentile scores, the confidence interval and the publisher's band
+  label as printed, and adds subtest lines. A tool used outside the client's
+  age range gets a warning. No norms, conversion or descriptor tables, or
+  test questions are in the app.
+- Goals: COPM performance and satisfaction 1 to 10 per review with the change
+  from the first rating; GAS and GAS-Light goals with the OT's description of
+  each level from -2 to +2, and the GAS T-score per rating date (Kiresuk and
+  Sherman, rho 0.3, weights 1 unless the OT sets them).
+- Client fields turn off the browser's form autofill, which would otherwise
+  keep typed names in the browser profile outside the encrypted store.
+
 ## Updates
 
 A new version is stored in the background when the OT opens the app online,
@@ -245,8 +280,10 @@ force. The header of the script lists its settings.
 | `test/demo-client.test.ts` | Demo clients are made-up, repeatable from their seed, and have ages that agree with their birth dates |
 | `test/vault.test.ts` | Wrong passphrase, recovery key, passphrase change, a fresh IV per write, tamper detection, and backup and restore |
 | `test/timelog.test.ts` | Pauses over 2 minutes left out of writing time, the OT's correction kept and undone, baseline entries checked, medians and counts per report type, and the CSV's exact columns |
+| `test/client.test.ts` | Age in years;months, the 17-tool catalogue and its age warning, splitting a pasted list, COPM change, the GAS T-score, consent register notices, score typing checks, and made-up clients as client files |
 | `test/strength.test.ts` | The 12-character rule, the strength meter's levels, and the recovery key reading back as typed |
 | `e2e/network.spec.ts` | The built app sends nothing and the browser enforces the policy |
 | `e2e/update.spec.ts` | The app opens offline, and a new version waits for the Update press |
 | `e2e/timelog.spec.ts` | Baseline entry, recorded minutes from a restored backup, a correction, the medians, the CSV with no client details, the log encrypted at rest and kept across a lock |
+| `e2e/client-file.spec.ts` | An OT fills in a client file from the keyboard (profile, consent, typed and pasted facts tagged by key, an observation, scores with the age warning, COPM change, GAS T-score); nothing typed is readable in the raw store, nothing is requested, and it all opens after a lock |
 | `e2e/vault.spec.ts` | First run, wrong passphrase, recovery key, passphrase change, no readable name in the raw store, locking clears the page, idle lock, tamper report with repair by restore and delete, re-issued recovery key, refused storage, backup round trip, delete with confirmation, and the backup reminder |

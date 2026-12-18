@@ -177,6 +177,10 @@ Pieces whose needs are met run at the same time.
    publisher's band label as printed; a warning when age is outside a tool's
    range. Goals: COPM 1-10 with change, GAS and GAS-Light -2 to +2 with the
    GAS T-score. Keyboard-first entry and pasting a list of facts to tag.
+   As built: the 17 tools are the guide's table less its two goal tools
+   (COPM and GAS, under Goals), with BRIEF2 and BRIEF2A apart for their age
+   ranges; a range written in whole years runs to the last month of its final
+   year. A client's whole file is one encrypted record.
 4. **Time log** (needs 2). Active writing minutes per report, recorded
    automatically and correctable. Baseline entries for reports written the
    usual way. Median minutes per report type before and with the app. A CSV

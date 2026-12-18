@@ -1,5 +1,5 @@
 // The kinds of record this piece stores, and the OT's settings.
-import type { DemoClient } from '../demo/demoClient.ts';
+import type { ClientFile } from '../client/model.ts';
 
 export const DEFAULT_IDLE_MINUTES = 10;
 export const MIN_IDLE_MINUTES = 2;
@@ -27,8 +27,8 @@ export interface Logo {
   data: string;
 }
 
-/** Until piece 3 brings the client file, the only clients are made-up ones. */
-export type Client = DemoClient;
+/** A client record's value: the whole client file. */
+export type Client = ClientFile;
 
 export function clampIdleMinutes(n: number): number {
   if (!Number.isFinite(n)) return DEFAULT_IDLE_MINUTES;

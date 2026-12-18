@@ -94,7 +94,7 @@ export async function unlock(page: Page, passphrase = PASSPHRASE): Promise<void>
 
 /** Waits until the open store has read its records: the store's sections show once they are loaded. */
 export async function opened(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Made-up clients' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Clients', exact: true })).toBeVisible();
 }
 
 /** Saves a backup from the Backup panel and returns where the downloaded file was kept. */
