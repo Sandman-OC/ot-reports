@@ -10,6 +10,7 @@ import type { KeyMeta } from '../vault/backend.ts';
 import { BackupError, TamperedRecordError, WrongPassphraseError, type PlainRecord, type RestoreSummary, type Vault } from '../vault/vault.ts';
 import { NewPassphrase, newPassphraseValid } from './Passphrase.tsx';
 import { localDate, saveFile } from './files.ts';
+import { newestOnly } from './newest.ts';
 import { TimeLog } from './TimeLog.tsx';
 import { Reports } from './Reports.tsx';
 import { Templates } from './Templates.tsx';
@@ -73,15 +74,20 @@ export function Workspace({ vault, onIdleMinutes, onDeletedEverything }: { vault
   const [error, setError] = useState('');
   // Counts restores: the client list and the settings form start again from the stored records after one, as a restore may replace them.
   const [restores, setRestores] = useState(0);
-  const reload = useCallback(async () => {
-    try {
-      const loaded = await load(vault);
-      setData(loaded);
-      onIdleMinutes(loaded.settings.idleMinutes);
-    } catch (e) {
-      setError(message(e));
-    }
-  }, [vault, onIdleMinutes]);
+  // Saves close together, such as two quick presses of Make a made-up client, start loads that overlap; only the newest reaches the page.
+  const [newest] = useState(newestOnly);
+  const reload = useCallback(
+    () =>
+      newest(
+        () => load(vault),
+        (loaded) => {
+          setData(loaded);
+          onIdleMinutes(loaded.settings.idleMinutes);
+        },
+        (e) => setError(message(e)),
+      ),
+    [newest, vault, onIdleMinutes],
+  );
   useEffect(() => void reload(), [reload]);
 
   if (error) return <p className="error panel">{error}</p>;

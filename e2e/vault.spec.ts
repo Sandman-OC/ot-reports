@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { SURNAMES } from '../src/demo/demoClient.ts';
-import { evidence, expect, expectNoneOf, opened, openInstalled, PASSPHRASE, rawStore, restore, saveBackup, setUpStore, storedRecords, test, unlock } from './site.ts';
+import { evidence, expect, expectNoneOf, opened, openInstalled, PASSPHRASE, rawStore, restore, saveBackup, settled, setUpStore, storedRecords, test, unlock } from './site.ts';
 
 /** Made-up practice details, saved in Settings. */
 const OT = { name: 'Pat Example', qualification: 'BOccThy (made up)', registration: 'OCC0000000001', practice: 'Wattle Example Therapy' };
@@ -157,6 +157,66 @@ test('the raw IndexedDB store holds no readable client name or settings value', 
   expect((await storedRecords(page)).map((r) => r.kind).sort()).toEqual(['client', 'client', 'client', 'logo', 'settings']);
   const givenAndFamily = names.flatMap((n) => n.split(' '));
   expectNoneOf(raw, [...names, ...givenAndFamily, ...SURNAMES, ...Object.values(OT), PASSPHRASE, 'Made-up', 'made up', 'PNG'], 'the raw store');
+});
+
+/** What the page script of the overlapping-saves journey shares with the journey. */
+interface Holds {
+  hold?: Promise<void>;
+  release?: () => void;
+  held?: boolean;
+  metaReads?: number;
+}
+
+// Each save reloads the store, and two reloads close together can finish in
+// either order; the page must end on the newer one. This holds the first
+// save's reload until the second's is on screen: the order that once left
+// WebKit's Lock now journey listing one client of two.
+test('two quick saves both stay listed when the first save reloads last', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Holds;
+    const decrypt = SubtleCrypto.prototype.decrypt;
+    SubtleCrypto.prototype.decrypt = async function (...args: Parameters<SubtleCrypto['decrypt']>) {
+      const hold = w.hold;
+      if (hold) {
+        w.hold = undefined;
+        w.held = true;
+        await hold;
+      }
+      return decrypt.apply(this, args);
+    };
+    // A reload's last read is the key metadata. The count goes up in a timer
+    // because the reload's steps after the read are promise callbacks, which
+    // run before it: by then the reload has handed its list to the page.
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (...args: Parameters<IDBObjectStore['get']>) {
+      const request = get.apply(this, args);
+      if (this.name === 'meta') request.addEventListener('success', () => setTimeout(() => (w.metaReads = (w.metaReads ?? 0) + 1)));
+      return request;
+    };
+  });
+  await openInstalled(page);
+  await setUpStore(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Holds;
+    w.hold = new Promise((resolve) => (w.release = resolve));
+  });
+  const make = page.getByRole('button', { name: 'Make a made-up client' });
+  await make.click();
+  await page.waitForFunction(() => (window as unknown as Holds).held === true);
+  await make.click();
+  await expect(page.getByRole('article')).toHaveCount(2);
+
+  await settled(page);
+  const reads = await page.evaluate(() => {
+    const w = window as unknown as Holds;
+    w.release!();
+    return w.metaReads ?? 0;
+  });
+  await page.waitForFunction((n) => ((window as unknown as Holds).metaReads ?? 0) > n, reads);
+  await settled(page);
+  await evidence(page, 'two-quick-saves');
+  await expect(page.getByRole('article')).toHaveCount(2);
+  expect((await storedRecords(page)).filter((r) => r.kind === 'client')).toHaveLength(2);
 });
 
 test('Lock now clears every decrypted detail from the page', async ({ page }) => {
