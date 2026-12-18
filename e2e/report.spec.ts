@@ -124,8 +124,14 @@ test('an OT makes a template, writes a report from a client file, signs it and e
   await expect(page.getByRole('region', { name: 'Reason for referral' })).toHaveText(
     'Reason for referralRowie was referred by Dr B. Sample (made up) on 2 November 2026. The family asked: Handwriting speed and dressing.',
   );
+  // Read as the problems' kinds, so a failure names the problem that was not expected.
+  await expect.poll(() => checks(page).locator('li.blocking').evaluateAll((li) => li.map((x) => `${x.getAttribute('data-kind')}: ${x.textContent}`))).toEqual([
+    expect.stringMatching(/^empty-ot: Summary for the family/),
+    expect.stringMatching(/^empty-ot: Interpretation/),
+    expect.stringMatching(/^empty-ot: Recommendations/),
+    expect.stringMatching(/^empty-ot: Strengths/),
+  ]);
   await expect(checks(page).getByTestId('checks-summary')).toHaveText('4 problems stop sign-off.');
-  await expect(checks(page).locator('li[data-kind="empty-ot"]')).toHaveCount(4);
   await evidence(page, 'report-filled');
 
   // Any sentence can be edited, and an edited one is marked.

@@ -8,7 +8,7 @@ import { sampleReportClient, SAMPLE_REPORT_DATE } from '../src/client/sample.ts'
 import { builtInTemplate } from '../src/report/library.ts';
 import { setUpVault } from '../src/vault/vault.ts';
 import { MemoryBackend } from '../test/memory-backend.ts';
-import { evidence, expect, openInstalled, restore, setUpStore, test } from './site.ts';
+import { expect, openInstalled, restore, setUpStore, test } from './site.ts';
 
 const BACKUP_PASSPHRASE = 'harbour pencil thistle eighty';
 
@@ -56,5 +56,6 @@ test('an OT makes a template from the built-in NDIS progress template and fills 
   await expect(checks.locator('li[data-kind="empty-ot"]')).toHaveCount(otSections);
   await expect(checks.locator('li.blocking')).toHaveCount(otSections + 1);
   await expect(checks.locator('li[data-kind="signer"]')).toHaveCount(1);
-  await evidence(page, 'built-in-ndis-progress');
+  // The filled report is longer than WebKit can photograph whole, so the evidence is the page as it opens.
+  if (process.env.E2E_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.E2E_EVIDENCE_DIR}/${test.info().project.name}-built-in-ndis-progress.png` });
 });
